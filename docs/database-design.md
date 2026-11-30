@@ -667,6 +667,45 @@ corpus revision or effective-period eligibility marks the result outdated on sav
 read. Offline fixtures check retrieval and citation structure. Live semantic quality
 requires a separate authorized evaluation.
 
+### Unified Ask AI evidence target
+
+The [Ask AI onboarding design](superpowers/specs/2026-11-29-ask-ai-onboarding-design.md)
+proposes extending licensing questions with saved onboarding progress and cited
+handoff reports. This section is a proposed target; `db/schema.sql` and the
+implemented question relations above remain the current schema. Design approval
+does not apply a migration or authorize changes to Neon.
+
+Keep `qa_runs` as the UUID claim and immutable terminal-answer identity. Add
+normalized child relations for a retained question plan, captured provider
+metadata, captured checklist rows, supplied history evidence, and progress-claim
+citations. The plan records its selected evidence domain and model identity.
+Capture proposed start/archive state and the question timestamp; checklist rows
+retain exact requirement membership, status, dates, deadline, and version.
+Compute monitoring from those rows with the captured Hawaii date and an explicit
+rules-version identity; do not add stored dashboard counts.
+
+Each supplied history row retains exact source update/suggestion/review/edit IDs,
+the review state at capture, its actual event timestamp, and supplied excerpt
+boundaries. Keep provider and exact requirement ownership enforceable through
+relational keys. Bound the supplied set and record truncation; do not represent
+an omitted event as absent from all history. Retain attribution text as evidence
+without turning names into user accounts or assignments.
+
+Progress citations bind an answer claim to a supplied captured checklist row or
+history excerpt, with exact support references/spans. Extend terminal claim
+guards to accept valid progress evidence or the existing licensing citations;
+never relax the requirement that each affirmative claim has evidence. Keep
+licensing citation foreign keys and quote validation intact. All captures and
+terminal answers remain immutable and follow provider-root cascade deletion.
+
+Pure progress questions must not depend on embedding credentials or published
+guidance. Retain model/planning/retrieval provenance only for stages actually
+used; existing licensing history remains readable. Preserve original evidence
+and warn when captured progress differs from current saved versions or when its
+Hawaii monitoring date has changed. No provider history is added to the knowledge
+corpus. Future authenticated author identities are a separately designed extension
+and do not establish responsibility for outstanding work.
+
 ### Assigned substeps and reviewed progress target
 
 | Proposed relation | One row stores |
