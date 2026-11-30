@@ -73,6 +73,14 @@ can be selected through **Provider view → Archived** and restored the same way
 These controls need no additional migration. Permanent deletion remains deferred.
 The role switch is simulated, not real sign-in or access control.
 
+To change a requirement while viewing its history, switch to **Manager**, click
+the requirement name, then choose **Edit**. Change its status, expected completion
+date, or deadline and choose **Save changes** or **Cancel**. Saved changes appear
+in the same history dialog. Closing the dialog preserves an unfinished edit in
+the checklist; save or cancel that edit before editing another requirement.
+Archived providers remain viewable. If a save cannot be confirmed, use **Retry
+checklist save** to recover the original attempt without duplicating history.
+
 Disable dbmate's automatic schema dump for credentialed connections: its dump
 command passes the connection URL to `pg_dump` as a process argument. The committed
 `db/schema.sql` snapshot is generated from a passwordless disposable local database
