@@ -108,8 +108,8 @@ PAGE = """<!doctype html>
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=1">
-  <link rel="stylesheet" href="/static/history.css?v=1">
-  <script src="/static/onboarding.js?v=10" type="module"></script>
+  <link rel="stylesheet" href="/static/history.css?v=2">
+  <script src="/static/onboarding.js?v=11" type="module"></script>
 </head>
 <body>
 <main>
@@ -220,6 +220,12 @@ PAGE = """<!doctype html>
     </header>
     <div class="history-body">
       <div id="history-current" role="region" aria-label="Current saved values" hidden></div>
+      <div class="history-edit-actions">
+        <button type="button" id="edit-history" hidden>Edit</button>
+        <button type="button" id="retry-history-edit" hidden>Retry checklist save</button>
+      </div>
+      <p id="history-edit-status" role="status" aria-live="polite"></p>
+      <div id="history-editor"></div>
       <p class="notice">Showing saved records. Pending review controls remain beneath the matching checklist requirement.</p>
       <p id="history-status" role="status" aria-live="polite"></p>
       <div id="history-entries"></div>

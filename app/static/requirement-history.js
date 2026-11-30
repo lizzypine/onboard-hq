@@ -3,16 +3,33 @@
 import {historyEvents} from "./history-events.js";
 import {renderHistoryEntry} from "./history-render.js";
 
-export function setupRequirementHistory({dialog, trigger, onRefresh}) {
+export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onEditorView, onRetry}) {
   const filter = dialog.querySelector("#history-requirement");
   const context = dialog.querySelector("#history-context");
   const current = dialog.querySelector("#history-current");
   const entries = dialog.querySelector("#history-entries");
   const notice = dialog.querySelector("#history-status");
   const refresh = dialog.querySelector("#refresh-history");
+  const edit = dialog.querySelector("#edit-history");
+  const editorHost = dialog.querySelector("#history-editor");
+  const editNotice = dialog.querySelector("#history-edit-status");
+  const retry = dialog.querySelector("#retry-history-edit");
   let provider = null, updates = [], edits = [], selectedId = null, busy = false;
   let opener = null, openerId = null, openingProvider = null;
   let deferredFocus = null;
+  let editing = false, focusEdit = false;
+
+  function syncEditor() {
+    const view = onEditorView(dialog.open ? selectedId : null, dialog.open ? editorHost : null);
+    if (editing && !view.editing && dialog.open) focusEdit = true;
+    editing = view.editing;
+    edit.hidden = !view.canEdit || view.editing;
+    edit.disabled = busy || view.blocked;
+    editNotice.textContent = view.message;
+    retry.hidden = !view.canRetry;
+    retry.disabled = busy;
+    if (focusEdit && !edit.hidden && !edit.disabled) { edit.focus(); focusEdit = false; }
+  }
 
   function focusOpener(source, requirementId) {
     const target = source?.isConnected ? source : requirementId === null ? trigger
@@ -24,6 +41,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh}) {
     trigger.disabled = busy || !provider;
     refresh.disabled = busy || !provider;
     filter.disabled = busy || !provider;
+    syncEditor();
   }
 
   function draw() {
@@ -57,6 +75,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh}) {
     notice.textContent = "";
     draw();
     dialog.showModal();
+    syncEditor();
     dialog.querySelector(".history-body").scrollTop = 0;
   }
 
@@ -64,12 +83,14 @@ export function setupRequirementHistory({dialog, trigger, onRefresh}) {
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Tab") return;
-    const controls = [...dialog.querySelectorAll("button,select")].filter(node => !node.disabled && node.getClientRects().length);
+    const controls = [...dialog.querySelectorAll("button,select,input")].filter(node => !node.matches(":disabled") && node.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   dialog.addEventListener("close", () => {
+    focusEdit = false;
+    syncEditor();
     if (provider?.id === openingProvider) {
       if (busy) deferredFocus = {source: opener, requirementId: openerId, providerId: openingProvider};
       else focusOpener(opener, openerId);
@@ -79,7 +100,11 @@ export function setupRequirementHistory({dialog, trigger, onRefresh}) {
   filter.addEventListener("change", () => {
     selectedId = filter.value === "" ? null : Number(filter.value);
     draw();
+    focusEdit = false;
+    syncEditor();
   });
+  edit.addEventListener("click", () => onEdit(selectedId));
+  retry.addEventListener("click", onRetry);
   refresh.addEventListener("click", async () => {
     if (busy || !provider) return;
     notice.textContent = "Refreshing history…";
@@ -93,6 +118,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh}) {
 
   return {
     open,
+    syncEditor,
     setBusy(value) {
       busy = value; syncControls();
       if (!busy && deferredFocus) {

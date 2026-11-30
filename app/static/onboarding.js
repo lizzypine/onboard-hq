@@ -2,8 +2,8 @@
 
 import {renderReviewControls} from "./review.js?v=4";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=9";
-import {setupRequirementHistory} from "./requirement-history.js";
+import {setupChecklist} from "./checklist.js?v=10";
+import {setupRequirementHistory} from "./requirement-history.js?v=2";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
@@ -261,11 +261,15 @@ function requirementDetails(requirement) {
 }
 
 requirementHistory = setupRequirementHistory({dialog: document.getElementById("history-dialog"),
-  trigger: document.getElementById("open-history"), onRefresh: async () => {
+  trigger: document.getElementById("open-history"),
+  onEdit: id => checklist.startEdit(id),
+  onEditorView: (id, host) => checklist.setEditorHost(id, host),
+  onRetry: () => checklist.retrySave(), onRefresh: async () => {
     setBusy(true);
     try { await loadState(); } finally { setBusy(false); }
   }});
 checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
+  onEditorChange: () => requirementHistory.syncEditor(),
   onHistory: (requirement, opener) => requirementHistory.open(requirement.id, opener),
   requirementDetails, onLegacyProvider: async provider => {
   document.getElementById("provider-state").value = provider.archived_at ? "archived" : "active";

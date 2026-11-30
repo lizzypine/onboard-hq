@@ -25,9 +25,15 @@
 .history-entry h3, .history-entry h4, .history-entry h5 { margin: 0 0 10px; }
 .history-entry blockquote { margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #history-status:empty { display: none; }
+#history-edit-status:empty, .history-edit-actions:not(:has(button:not([hidden]))) { display: none; }
+.history-edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+#history-editor fieldset { margin: 12px 0 18px; min-width: 0; }
+#history-editor .checklist-edit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#history-editor input, #history-editor select { width: 100%; min-width: 0; box-sizing: border-box; }
 @media (max-width: 600px) {
   #history-dialog header, #history-dialog footer, .history-body { padding: 16px; }
   .history-entry { padding: 14px; }
   .history-filter { align-items: stretch; }
   .history-picker { flex-basis: 100%; }
+  #history-editor .checklist-edit-grid { grid-template-columns: 1fr; }
 }
