@@ -5,6 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path
 
+from app.assistant import ask_unified
+from app.assistant_agent import (
+    PlannerFactory,
+    ProgressAgentFactory,
+    get_progress_agent_factory,
+    get_question_planner_factory,
+)
 from app.database import DatabasePool
 from app.dependencies import get_pool
 from app.embeddings import EmbeddingClient, get_embedding_client
@@ -29,7 +36,21 @@ async def ask(
     embeddings: Annotated[EmbeddingClient, Depends(get_embedding_client)],
     agent_factory: Annotated[QAAgentFactory, Depends(get_qa_agent_factory)],
     clock: Annotated[QAClock, Depends(get_qa_clock)],
+    planner_factory: Annotated[PlannerFactory, Depends(get_question_planner_factory)],
+    progress_factory: Annotated[
+        ProgressAgentFactory, Depends(get_progress_agent_factory)
+    ],
 ) -> SavedAnswer:
+    if request.mode == "unified":
+        return await ask_unified(
+            QARepository(pool),
+            request,
+            embeddings,
+            agent_factory,
+            planner_factory,
+            progress_factory,
+            clock,
+        )
     return await ask_question(
         QARepository(pool), request, embeddings, agent_factory, clock
     )

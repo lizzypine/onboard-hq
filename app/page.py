@@ -166,11 +166,6 @@ PAGE = """<!doctype html>
       <h2 id="checklist-heading">2. Onboarding checklist</h2>
       <div class="checklist-heading-actions">
       <button id="open-history" type="button" aria-haspopup="dialog" disabled>All update history</button>
-      <button id="open-ask" class="primary ask-trigger" type="button" aria-haspopup="dialog" disabled>
-        <svg viewBox="0 0 28 28" width="21" height="21" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M12 2l2.8 8.2L23 13l-8.2 2.8L12 24l-2.8-8.2L1 13l8.2-2.8zM23 1l1.1 3.9L28 6l-3.9 1.1L23 11l-1.1-3.9L18 6l3.9-1.1zM24 18l.8 2.2L27 21l-2.2.8L24 24l-.8-2.2L21 21l2.2-.8z"/>
-        </svg>Ask AI
-      </button>
       </div>
     </div>
     <p id="pending-suggestions" role="status" aria-live="polite">0 pending suggestions</p>
@@ -243,22 +238,35 @@ PAGE = """<!doctype html>
       <button type="button" id="dismiss-source-operation" hidden>Dismiss unconfirmed operation</button>
     </div>
   </section>
-  <dialog id="ask-dialog" class="knowledge-dialog" aria-labelledby="ask-heading">
+  <div id="ask-launcher" class="ask-launcher">
+    <button id="open-ask" class="primary ask-trigger" type="button" aria-haspopup="dialog" disabled>
+      <svg viewBox="0 0 28 28" width="21" height="21" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M12 2l2.8 8.2L23 13l-8.2 2.8L12 24l-2.8-8.2L1 13l8.2-2.8zM23 1l1.1 3.9L28 6l-3.9 1.1L23 11l-1.1-3.9L18 6l3.9-1.1zM24 18l.8 2.2L27 21l-2.2.8L24 24l-.8-2.2L21 21l2.2-.8z"/>
+      </svg>Ask AI
+    </button>
+    <button id="ask-help-button" class="ask-help-button" type="button" aria-label="About Ask AI"
+      aria-expanded="false" aria-controls="ask-help" aria-describedby="ask-help-text">?</button>
+    <div id="ask-help" class="ask-help" role="region" aria-label="About Ask AI" hidden>
+      <p id="ask-help-text">Ask about licensing requirements or the selected provider's onboarding progress. Answers use approved licensing sources and saved records, cite their evidence, and do not change the checklist. People are named only when saved evidence identifies their role.</p>
+      <button id="dismiss-ask-help" type="button" aria-label="Dismiss Ask AI explanation">Dismiss</button>
+    </div>
+  </div>
+  <dialog id="ask-dialog" class="knowledge-dialog" aria-labelledby="ask-heading" aria-describedby="ask-description">
     <header class="knowledge-dialog-header">
       <h2 id="ask-heading">Ask AI</h2>
       <button type="button" class="knowledge-close" aria-label="Close Ask AI">×</button>
-      <p class="knowledge-muted">Answers from approved licensing documentation</p>
+      <p id="ask-description" class="knowledge-muted">Answers from approved licensing sources and saved onboarding records. Answers do not change the checklist.</p>
     </header>
     <div class="knowledge-dialog-body">
       <p id="ask-scope" class="knowledge-context"></p>
       <form id="ask-form">
         <label for="ask-question">What would you like to know?</label>
         <textarea id="ask-question" maxlength="2000" rows="3" required autofocus
-          placeholder="Ask about licensing requirements, forms, or renewal"></textarea>
-        <button id="ask-submit" class="primary" type="submit">Ask about the documentation</button>
+          placeholder="Ask about onboarding progress or licensing requirements"></textarea>
+        <button id="ask-submit" class="primary" type="submit">Ask question</button>
         <div class="knowledge-examples" role="group" aria-label="Suggested questions">
-          <button type="button">How long do I have to complete the dental license process?</button>
-          <button type="button">How much CE does an established dentist need?</button>
+          <button type="button">Where are we with this person's onboarding?</button>
+          <button type="button">Is anyone holding up onboarding?</button>
           <button type="button">Which DEA forms are used?</button>
         </div>
       </form>

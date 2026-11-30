@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
 from app.knowledge_models import Contract, EmbeddingSpace, KnowledgeChunk
 from app.models import RecordId
@@ -32,6 +32,7 @@ class AskRequest(Contract):
     provider_id: RecordId
     requirement_id: RecordId | None = None
     question: Question
+    mode: Literal["licensing", "unified"] = "licensing"
 
 
 class CitationRef(Contract):
@@ -41,9 +42,39 @@ class CitationRef(Contract):
     end: RecordId
 
 
+class ProgressCitationRef(Contract):
+    evidence_id: RecordId
+    quote: Annotated[str, Field(min_length=1, max_length=24000)]
+    start: Annotated[int, Field(strict=True, ge=0)]
+    end: RecordId
+
+
+class SavedProgressCitation(ProgressCitationRef):
+    kind: Literal["provider", "requirement", "update", "review", "edit"]
+    label: str
+    requirement_id: int | None = None
+    update_id: int | None = None
+    suggestion_id: int | None = None
+    review_id: int | None = None
+    edit_id: int | None = None
+    created_at: datetime | None = None
+    review_state: str | None = None
+
+
 class ClaimDraft(Contract):
     text: AnswerText
-    citations: Annotated[list[CitationRef], Field(min_length=1, max_length=8)]
+    citations: Annotated[list[CitationRef], Field(max_length=8)] = Field(
+        default_factory=list
+    )
+    progress_citations: list[ProgressCitationRef] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_evidence(self) -> "ClaimDraft":
+        if not self.citations and not self.progress_citations:
+            raise ValueError(
+                "A claim requires licensing or captured progress evidence."
+            )
+        return self
 
 
 class AnswerDraft(Contract):
@@ -81,6 +112,7 @@ class SavedCitation(Contract):
 class SavedClaim(Contract):
     text: str
     citations: list[SavedCitation]
+    progress_citations: list[SavedProgressCitation] = Field(default_factory=list)
 
 
 class SavedAnswer(AskRequest):
@@ -105,6 +137,11 @@ class SavedAnswer(AskRequest):
     completed_at: datetime | None
     outdated: bool
     historical_source_warning: str | None
+    evidence_scope: str | None = None
+    progress_captured_at: datetime | None = None
+    progress_outdated: bool = False
+    history_truncated: bool = False
+    guidance_unavailable: bool = False
 
 
 class RankedPassage(Contract):

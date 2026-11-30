@@ -246,10 +246,10 @@ def test_monitoring_layout_and_keyboard_access(page, app_server):
     page.screenshot(path=directory / "monitoring-desktop.png", full_page=True)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    guide_actions = page.get_by_role(
-        "button", name="Ask about this requirement", exact=True
-    )
-    expect(guide_actions).to_have_count(2)
+    expect(page.get_by_role("button", name="Ask AI", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("button", name="Ask about this requirement", exact=True)
+    ).to_have_count(0)
     scroll = page.get_by_role("region", name="Scrollable checklist", exact=True)
     scroll.focus()
     expect(scroll).to_be_focused()
@@ -270,15 +270,11 @@ def test_monitoring_layout_and_keyboard_access(page, app_server):
         expect(
             page.locator("#requirements").get_by_role("button", name=name, exact=True)
         ).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(guide_actions.first).to_be_focused()
     for name in ("State NED license",):
         page.keyboard.press("Tab")
         expect(
             page.locator("#requirements").get_by_role("button", name=name, exact=True)
         ).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(guide_actions.last).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.get_by_label("Original update", exact=True)).to_be_focused()
     page.screenshot(path=directory / "monitoring-narrow.png", full_page=True)

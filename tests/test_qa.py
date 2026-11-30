@@ -86,6 +86,43 @@ def test_empty_corpus_retains_abstention_without_outbound_work(client, seeded_pr
     assert client.get(f"/providers/{seeded_provider.id}/answers").json() == [answer]
 
 
+def test_licensing_prompt_keeps_the_claimed_hawaii_date_across_midnight(
+    client, seeded_provider
+):
+    from datetime import date
+
+    from app.qa_routes import get_qa_clock
+
+    source = publish_text(client)
+    days = iter([date(2026, 11, 23), date(2026, 11, 24)])
+    app.dependency_overrides[get_qa_clock] = lambda: (
+        lambda: next(days, date(2026, 11, 24))
+    )
+
+    class DateCheckedModel(TestModel):
+        async def request(self, messages, model_settings, model_request_parameters):
+            prompt = json.loads(
+                next(
+                    part.content
+                    for message in messages
+                    for part in message.parts
+                    if isinstance(part, UserPromptPart)
+                )
+            )
+            assert prompt["as_of"] == "2026-11-23"
+            return await super().request(
+                messages, model_settings, model_request_parameters
+            )
+
+    install_model(
+        DateCheckedModel(
+            custom_output_args=supported(evidence(source["chunks"][0]["id"]))
+        )
+    )
+    answer = ask(client, ask_body(seeded_provider))
+    assert answer["outcome"] == "supported" and answer["as_of"] == "2026-11-23"
+
+
 def test_embedding_outage_retains_sanitized_terminal_failure(client, seeded_provider):
     publish_text(client)
     app.dependency_overrides[get_embedding_client] = BrokenEmbeddings

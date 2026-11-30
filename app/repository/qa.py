@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+from app.assistant_models import ProgressCapture, QuestionPlan
 from app.database import DatabasePool
 from app.knowledge_models import CorpusSnapshot, EmbeddingSpace
 from app.qa_models import (
@@ -14,7 +15,7 @@ from app.qa_models import (
     SavedCitation,
     SavedClaim,
 )
-from app.repository import RecordNotFound, connection, lock_retry
+from app.repository import RecordNotFound, connection, lock_provider, lock_retry
 from app.repository.knowledge_reads import (
     ELIGIBLE_VERSIONS,
     Conn,
@@ -22,6 +23,14 @@ from app.repository.knowledge_reads import (
     row,
     snapshot_of,
     state,
+)
+from app.repository.qa_progress import (
+    capture_progress,
+    load_plan,
+    load_progress,
+    load_progress_citations,
+    save_plan,
+    save_progress_citations,
 )
 from app.retrieval import PATH_LIMIT, merge_paths
 from app.rules.knowledge import JURISDICTION
@@ -31,6 +40,7 @@ from app.rules.qa import (
     mismatched_type,
     question_topics,
 )
+from db.queries import fetch_provider
 
 FAILURE_MESSAGE = "Licensing guidance is temporarily unavailable."
 HISTORICAL_WARNING = (
@@ -49,7 +59,7 @@ ANSWER_SELECT = f"""
 SELECT r.id,r.request_id,r.provider_id,r.provider_name,r.provider_type,r.requirement_id,
     r.requirement_name,r.topic_hint,r.jurisdiction,r.question,r.as_of,r.state,r.outcome,
     r.explanation,r.missing_facts,r.conflict_explanation,r.failure_message,r.corpus_revision,
-    r.generation_model,r.created_at,r.completed_at,
+    r.generation_model,r.created_at,r.completed_at,r.mode,r.guidance_unavailable,
     e.id AS space_id,e.model,e.version,e.dimensions,
     (r.became_outdated OR r.corpus_revision<>s.revision OR
         ARRAY({CURRENT_ELIGIBILITY} ORDER BY v.id) <>
@@ -69,6 +79,7 @@ class ClaimedQuestion:
     space: EmbeddingSpace
     version_ids: list[int]
     mismatch: str | None
+    as_of: date
 
 
 async def _provider_context(
@@ -96,6 +107,21 @@ async def _provider_context(
 
 
 async def _claims(conn: Conn, run_id: int) -> list[SavedClaim]:
+    progress = await load_progress_citations(conn, run_id)
+    claim_rows = await (
+        await conn.execute(
+            "SELECT position,text FROM qa_claims WHERE run_id=%s ORDER BY position",
+            (run_id,),
+        )
+    ).fetchall()
+    claims = {
+        item["position"]: SavedClaim(
+            text=item["text"],
+            citations=[],
+            progress_citations=progress.get(item["position"], []),
+        )
+        for item in claim_rows
+    }
     evidence = await (
         await conn.execute(
             """
@@ -112,7 +138,6 @@ async def _claims(conn: Conn, run_id: int) -> list[SavedClaim]:
             (run_id,),
         )
     ).fetchall()
-    claims: dict[int, SavedClaim] = {}
     for item in evidence:
         position, claim = item.pop("position"), item.pop("claim")
         saved_claim = claims.setdefault(position, SavedClaim(text=claim, citations=[]))
@@ -131,6 +156,10 @@ async def _answers(
     ).fetchall()
     results = []
     for record in records:
+        plan = await load_plan(conn, record["id"])
+        progress = await load_progress(conn, record["id"], as_of)
+        if plan and plan.scope == "onboarding":
+            record["outdated"] = False
         space = EmbeddingSpace(
             id=record.pop("space_id"),
             model=record.pop("model"),
@@ -148,6 +177,15 @@ async def _answers(
                 historical_source_warning=HISTORICAL_WARNING
                 if record["outdated"]
                 else None,
+                evidence_scope=plan.scope if plan else None,
+                progress_captured_at=progress.captured_at if progress else None,
+                progress_outdated=bool(
+                    progress
+                    and progress.outdated
+                    and plan
+                    and plan.scope in {"onboarding", "mixed"}
+                ),
+                history_truncated=progress.history_truncated if progress else False,
             )
         )
     return results
@@ -181,6 +219,7 @@ async def _insert_claims(conn: Conn, run_id: int, draft: AnswerDraft) -> None:
                     for pos, cite in enumerate(claim.citations, 1)
                 ],
             )
+    await save_progress_citations(conn, run_id, draft.claims)
 
 
 class QARepository:
@@ -197,15 +236,22 @@ class QARepository:
             )
             if prior:
                 saved = prior[0]
-                if (saved.provider_id, saved.requirement_id, saved.question) != (
+                if (
+                    saved.provider_id,
+                    saved.requirement_id,
+                    saved.question,
+                    saved.mode,
+                ) != (
                     request.provider_id,
                     request.requirement_id,
                     request.question,
+                    request.mode,
                 ):
                     raise QuestionConflict(
                         "Request identity already used with different input."
                     )
                 return saved
+            await lock_provider(conn, request.provider_id)
             provider = await row(
                 conn,
                 """
@@ -236,8 +282,8 @@ class QARepository:
                 conn,
                 """
                 INSERT INTO qa_runs(request_id,provider_id,provider_type_id,provider_name,provider_type,
-                    requirement_id,requirement_name,topic_hint,jurisdiction,question,as_of,corpus_revision,embedding_space_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+                    requirement_id,requirement_name,topic_hint,jurisdiction,question,as_of,corpus_revision,embedding_space_id,mode)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
                 """,
                 (
                     request.request_id,
@@ -253,9 +299,14 @@ class QARepository:
                     as_of,
                     revision,
                     space.id,
+                    request.mode,
                 ),
             )
             run_id = inserted["id"]
+            if request.mode == "unified":
+                await capture_progress(
+                    conn, run_id, await fetch_provider(conn, request.provider_id), as_of
+                )
             async with conn.cursor() as cursor:
                 await cursor.executemany(
                     "INSERT INTO qa_run_topics(run_id,topic) VALUES (%s,%s)",
@@ -266,7 +317,15 @@ class QARepository:
                     [(run_id, vid) for vid in versions],
                 )
             return ClaimedQuestion(
-                run_id, provider_type, name, topic, revision, space, versions, mismatch
+                run_id,
+                provider_type,
+                name,
+                topic,
+                revision,
+                space,
+                versions,
+                mismatch,
+                as_of,
             )
 
     async def corpus(self, capture: ClaimedQuestion) -> CorpusSnapshot:
@@ -350,11 +409,15 @@ class QARepository:
         draft: AnswerDraft | None,
         generation_model: str | None,
         as_of: date,
+        *,
+        guidance_unavailable: bool = False,
     ) -> SavedAnswer:
         async with connection(self.pool) as conn:
             revision, _ = await state(conn, lock=True)
-            await row(
-                conn, "SELECT id FROM qa_runs WHERE id=%s FOR UPDATE", (capture.id,)
+            retained = await row(
+                conn,
+                "SELECT id,mode FROM qa_runs WHERE id=%s FOR UPDATE",
+                (capture.id,),
             )
             recorded_topics = await (
                 await conn.execute(
@@ -374,7 +437,7 @@ class QARepository:
             await conn.execute(
                 """
                 UPDATE qa_runs SET state=%s,outcome=%s,explanation=%s,missing_facts=%s,conflict_explanation=%s,
-                    failure_message=%s,completed_at=now(),generation_model=%s,became_outdated=%s WHERE id=%s
+                    failure_message=%s,completed_at=now(),generation_model=%s,became_outdated=%s,guidance_unavailable=%s WHERE id=%s
                 """,
                 (
                     "completed" if draft else "failed",
@@ -382,13 +445,33 @@ class QARepository:
                     draft.explanation if draft else None,
                     draft.missing_facts if draft else None,
                     draft.conflict_explanation if draft else None,
-                    None if draft else FAILURE_MESSAGE,
+                    None
+                    if draft
+                    else (
+                        "Ask AI is temporarily unavailable."
+                        if retained["mode"] == "unified"
+                        else FAILURE_MESSAGE
+                    ),
                     generation_model,
                     outdated,
+                    guidance_unavailable,
                     capture.id,
                 ),
             )
             return (await _answers(conn, "WHERE r.id=%s", capture.id, as_of))[0]
+
+    async def progress(self, run_id: int, as_of: date) -> ProgressCapture | None:
+        async with connection(self.pool) as conn:
+            await conn.execute(
+                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+            )
+            return await load_progress(conn, run_id, as_of)
+
+    async def record_plan(
+        self, run_id: int, plan: QuestionPlan, model: str | None
+    ) -> None:
+        async with connection(self.pool) as conn:
+            await save_plan(conn, run_id, plan, model)
 
     async def find(self, key: int | UUID, as_of: date) -> SavedAnswer:
         selector = "WHERE r.request_id=%s" if isinstance(key, UUID) else "WHERE r.id=%s"

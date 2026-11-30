@@ -6,7 +6,7 @@ This document records the reviewed PostgreSQL data model for the synthetic
 provider-onboarding prototype. It is a design reference, not an implementation
 plan or executable SQL. Keep `docs/proposal.md` unchanged.
 
-The implemented relational model contains **twenty-eight application tables**, described
+The implemented relational model contains **thirty-three application tables**, described
 by [the generated schema](../db/schema.sql) and
 [the migration definitions](../db/migrations/). The first three migrations describe
 the former eight-table UUID/JSON schema; the fourth performs the coordinated
@@ -14,7 +14,8 @@ integer-ID conversion, complete-checklist versioning, and normalized snapshots a
 warnings. The fifth adds provider-only checklist rows and immutable initial
 values for creation recovery, retaining twelve onboarding tables. The sixth adds ten
 licensing knowledge tables for the source foundation. The seventh adds six
-tables for retained questions and citations. Migrations are not applied
+tables for retained questions and citations. The eighth adds five relations for
+unified question plans and captured onboarding evidence. Migrations are not applied
 automatically; follow [the cutover runbook](database-cutover.md) for an existing
 database and obtain explicit authorization before changing Neon.
 
@@ -670,19 +671,27 @@ requires a separate authorized evaluation.
 ### Unified Ask AI evidence target
 
 The [Ask AI onboarding design](superpowers/specs/2026-11-29-ask-ai-onboarding-design.md)
-proposes extending licensing questions with saved onboarding progress and cited
-handoff reports. This section is a proposed target; `db/schema.sql` and the
-implemented question relations above remain the current schema. Design approval
-does not apply a migration or authorize changes to Neon.
+extends licensing questions with saved onboarding progress and cited handoff
+reports. Migration `20261129000100_qa_progress.sql` implements the following
+relations in the generated local `db/schema.sql` snapshot. It has not been applied
+to Neon by this implementation; changing Neon requires separate authorization.
 
-Keep `qa_runs` as the UUID claim and immutable terminal-answer identity. Add
-normalized child relations for a retained question plan, captured provider
-metadata, captured checklist rows, supplied history evidence, and progress-claim
-citations. The plan records its selected evidence domain and model identity.
+| Implemented relation | One row stores |
+| --- | --- |
+| `qa_progress_snapshots` | Captured provider metadata, question time/Hawaii date, monitoring rules version, bounded-history flag, and saved-data fingerprint. |
+| `qa_progress_requirements` | An assigned checklist row's membership, name, status, expected completion date, deadline, and version at question capture. |
+| `qa_progress_evidence` | One supplied provider/checklist representation or bounded update/review/manual-edit excerpt with exact source identities, event time and captured review state. |
+| `qa_question_plans` | The immutable structured evidence scope, clarification reason, responsibility intent, and planning-model identity. |
+| `qa_progress_citations` | One answer claim's exact end-exclusive span in supplied progress evidence, separate from licensing citations. |
+
+`qa_runs` remains the UUID claim and immutable terminal-answer identity. Its mode
+defaults to licensing for existing callers; the single question box sends unified
+mode. Mode is part of immutable retry identity. A terminal flag records unavailable
+licensing guidance for mixed answers without suppressing supported progress.
 Capture proposed start/archive state and the question timestamp; checklist rows
 retain exact requirement membership, status, dates, deadline, and version.
 Compute monitoring from those rows with the captured Hawaii date and an explicit
-rules-version identity; do not add stored dashboard counts.
+rules-version identity; no stored dashboard counts are added.
 
 Each supplied history row retains exact source update/suggestion/review/edit IDs,
 the review state at capture, its actual event timestamp, and supplied excerpt
@@ -691,12 +700,23 @@ relational keys. Bound the supplied set and record truncation; do not represent
 an omitted event as absent from all history. Retain attribution text as evidence
 without turning names into user accounts or assignments.
 
-Progress citations bind an answer claim to a supplied captured checklist row or
-history excerpt, with exact support references/spans. Extend terminal claim
-guards to accept valid progress evidence or the existing licensing citations;
-never relax the requirement that each affirmative claim has evidence. Keep
-licensing citation foreign keys and quote validation intact. All captures and
-terminal answers remain immutable and follow provider-root cascade deletion.
+An eligible original-note/supporting span is retained separately from serialized
+event metadata for handoffs and next actions. A multi-suggestion update cannot
+inherit approval from one of its clauses; an approved review supports only its
+own requirement's exact original supporting span. Clipped events have no eligible
+attribution span. Ambiguous, conflicting and multi-provider reports retain their
+evidence and prompt a provider-specific clarification while preserving checklist
+facts. Planner reasons and missing-fact descriptions use bounded codes with
+server-authored labels. In mixed answers, policy selections render exact quoted
+source spans rather than free prose that could invent personal progress.
+
+Progress citations bind a claim to a supplied captured checklist row or history
+excerpt with exact support references/spans. Terminal guards require valid progress
+or licensing citations for every affirmative claim; quote checks and ownership
+foreign keys remain enforced. Unified terminal answers allow up to 240 constructed
+and cited claims for larger checklists; licensing generation and legacy terminal
+answers retain their 12-claim limit. All captures and terminal answers remain
+immutable and follow provider-root cascade deletion.
 
 Pure progress questions must not depend on embedding credentials or published
 guidance. Retain model/planning/retrieval provenance only for stages actually

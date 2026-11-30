@@ -240,6 +240,44 @@ END $$;
 
 
 --
+-- Name: qa_progress_check_quote(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.qa_progress_check_quote() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF (SELECT substring(text FROM NEW.quote_start+1 FOR NEW.quote_end-NEW.quote_start)
+        FROM qa_progress_evidence WHERE run_id=NEW.run_id AND position=NEW.evidence_position)
+        IS DISTINCT FROM NEW.quote THEN
+        RAISE EXCEPTION 'Progress citation must match its captured evidence span';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: qa_progress_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.qa_progress_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE run_state text; run_mode text;
+BEGIN
+    IF TG_OP='DELETE' AND NOT EXISTS (
+        SELECT FROM qa_runs r JOIN providers p ON p.id=r.provider_id WHERE r.id=OLD.run_id
+    ) THEN RETURN OLD; END IF;
+    IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Retained progress evidence is immutable'; END IF;
+    SELECT state,mode INTO run_state,run_mode FROM qa_runs WHERE id=NEW.run_id FOR UPDATE;
+    IF run_state IS DISTINCT FROM 'processing' OR run_mode IS DISTINCT FROM 'unified' THEN
+        RAISE EXCEPTION 'Only processing unified questions can acquire progress evidence';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
 -- Name: qa_run_guard(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -248,27 +286,28 @@ CREATE FUNCTION public.qa_run_guard() RETURNS trigger
     AS $$
 BEGIN
     IF TG_OP='INSERT' AND NEW.state='processing' THEN RETURN NEW; END IF;
-    IF TG_OP='DELETE' AND NOT EXISTS (SELECT FROM providers WHERE id=OLD.provider_id) THEN
-        RETURN OLD;
-    END IF;
+    IF TG_OP='DELETE' AND NOT EXISTS (SELECT FROM providers WHERE id=OLD.provider_id) THEN RETURN OLD; END IF;
     IF TG_OP<>'UPDATE' OR OLD.state<>'processing' THEN
         RAISE EXCEPTION 'A retained answer can only leave processing once';
     END IF;
     IF NEW.state='processing' OR
-        (to_jsonb(NEW) - ARRAY['state','outcome','completed_at','generation_model','explanation','missing_facts','conflict_explanation','failure_message','became_outdated'])
+        (to_jsonb(NEW) - ARRAY['state','outcome','completed_at','generation_model','explanation','missing_facts','conflict_explanation','failure_message','became_outdated','guidance_unavailable'])
         IS DISTINCT FROM
-        (to_jsonb(OLD) - ARRAY['state','outcome','completed_at','generation_model','explanation','missing_facts','conflict_explanation','failure_message','became_outdated']) THEN
+        (to_jsonb(OLD) - ARRAY['state','outcome','completed_at','generation_model','explanation','missing_facts','conflict_explanation','failure_message','became_outdated','guidance_unavailable']) THEN
         RAISE EXCEPTION 'Captured question identity is immutable';
     END IF;
+    IF NEW.mode='licensing' AND EXISTS (
+        SELECT FROM qa_claims WHERE run_id=NEW.id AND position>12
+    ) THEN RAISE EXCEPTION 'Licensing answers retain at most 12 claims'; END IF;
     IF (NEW.outcome='supported' AND NOT EXISTS (SELECT FROM qa_claims WHERE run_id=NEW.id))
         OR (NEW.outcome IN ('cannot_answer','service_unavailable') AND EXISTS (SELECT FROM qa_claims WHERE run_id=NEW.id))
         OR EXISTS (
             SELECT FROM qa_claims c WHERE c.run_id=NEW.id AND NOT EXISTS (
                 SELECT FROM qa_citations e WHERE e.run_id=c.run_id AND e.claim_position=c.position
+            ) AND NOT EXISTS (
+                SELECT FROM qa_progress_citations e WHERE e.run_id=c.run_id AND e.claim_position=c.position
             )
-        ) THEN
-        RAISE EXCEPTION 'Terminal claims require validated citation evidence';
-    END IF;
+        ) THEN RAISE EXCEPTION 'Terminal claims require validated citation evidence'; END IF;
     RETURN NEW;
 END $$;
 
@@ -752,7 +791,7 @@ CREATE TABLE public.qa_claims (
     run_id integer NOT NULL,
     "position" integer NOT NULL,
     text text NOT NULL,
-    CONSTRAINT qa_claims_position_check CHECK ((("position" >= 1) AND ("position" <= 12))),
+    CONSTRAINT qa_claims_position_check CHECK ((("position" >= 1) AND ("position" <= 240))),
     CONSTRAINT qa_claims_text_check CHECK ((btrim(text) <> ''::text))
 );
 
@@ -779,6 +818,155 @@ CREATE TABLE public.qa_corpus_versions (
 --
 
 COMMENT ON TABLE public.qa_corpus_versions IS 'Eligible approved source version membership captured before outbound work.';
+
+
+--
+-- Name: qa_progress_citations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qa_progress_citations (
+    run_id integer NOT NULL,
+    claim_position integer NOT NULL,
+    "position" integer NOT NULL,
+    evidence_position integer NOT NULL,
+    quote text NOT NULL,
+    quote_start integer NOT NULL,
+    quote_end integer NOT NULL,
+    CONSTRAINT qa_progress_citations_check CHECK (((quote_end - quote_start) = char_length(quote))),
+    CONSTRAINT qa_progress_citations_position_check CHECK (("position" > 0)),
+    CONSTRAINT qa_progress_citations_quote_check CHECK ((btrim(quote) <> ''::text)),
+    CONSTRAINT qa_progress_citations_quote_start_check CHECK ((quote_start >= 0))
+);
+
+
+--
+-- Name: TABLE qa_progress_citations; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.qa_progress_citations IS 'Exact end-exclusive spans of supplied progress evidence supporting each immutable answer claim, separate from licensing-source citations.';
+
+
+--
+-- Name: qa_progress_evidence; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qa_progress_evidence (
+    run_id integer NOT NULL,
+    "position" integer NOT NULL,
+    provider_id integer NOT NULL,
+    kind text NOT NULL,
+    text text NOT NULL,
+    label text NOT NULL,
+    requirement_id integer,
+    update_id integer,
+    suggestion_id integer,
+    review_id integer,
+    edit_id integer,
+    created_at timestamp with time zone,
+    review_state text,
+    attribution_text text,
+    clipped boolean DEFAULT false NOT NULL,
+    CONSTRAINT qa_progress_evidence_check CHECK (((attribution_text IS NULL) OR ((btrim(attribution_text) <> ''::text) AND (strpos(text, attribution_text) > 0)))),
+    CONSTRAINT qa_progress_evidence_check1 CHECK (((attribution_text IS NULL) OR ((kind = ANY (ARRAY['update'::text, 'review'::text])) AND (NOT clipped)))),
+    CONSTRAINT qa_progress_evidence_check2 CHECK ((((kind = 'provider'::text) AND (num_nonnulls(requirement_id, update_id, suggestion_id, review_id, edit_id, created_at, review_state) = 0)) OR ((kind = 'requirement'::text) AND (requirement_id IS NOT NULL) AND (num_nonnulls(update_id, suggestion_id, review_id, edit_id, created_at, review_state) = 0)) OR ((kind = 'update'::text) AND (update_id IS NOT NULL) AND (created_at IS NOT NULL) AND (review_state IS NOT NULL) AND (num_nonnulls(suggestion_id, review_id, edit_id) = 0)) OR ((kind = 'review'::text) AND (num_nonnulls(requirement_id, update_id, suggestion_id, review_id, created_at, review_state) = 6) AND (edit_id IS NULL)) OR ((kind = 'edit'::text) AND (num_nonnulls(requirement_id, edit_id, created_at, review_state) = 4) AND (num_nonnulls(update_id, suggestion_id, review_id) = 0)))),
+    CONSTRAINT qa_progress_evidence_kind_check CHECK ((kind = ANY (ARRAY['provider'::text, 'requirement'::text, 'update'::text, 'review'::text, 'edit'::text]))),
+    CONSTRAINT qa_progress_evidence_label_check CHECK ((btrim(label) <> ''::text)),
+    CONSTRAINT qa_progress_evidence_position_check CHECK (("position" > 0)),
+    CONSTRAINT qa_progress_evidence_text_check CHECK ((btrim(text) <> ''::text))
+);
+
+
+--
+-- Name: TABLE qa_progress_evidence; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.qa_progress_evidence IS 'Exact supplied progress excerpts with positive run-local identities and relationally enforced provider/history ownership; history is bounded to 50 events and 24000 characters.';
+
+
+--
+-- Name: qa_progress_requirements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qa_progress_requirements (
+    run_id integer NOT NULL,
+    requirement_id integer NOT NULL,
+    provider_id integer NOT NULL,
+    checklist_template_id integer,
+    requirement_definition_id integer NOT NULL,
+    name text NOT NULL,
+    status text NOT NULL,
+    scheduled_date date,
+    deadline date,
+    version integer NOT NULL,
+    CONSTRAINT qa_progress_requirements_name_check CHECK ((btrim(name) <> ''::text)),
+    CONSTRAINT qa_progress_requirements_status_check CHECK ((btrim(status) <> ''::text)),
+    CONSTRAINT qa_progress_requirements_version_check CHECK ((version >= 0))
+);
+
+
+--
+-- Name: TABLE qa_progress_requirements; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.qa_progress_requirements IS 'Complete captured checklist, including assigned membership, saved values, dates, names and versions; no derived dashboard counts.';
+
+
+--
+-- Name: qa_progress_snapshots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qa_progress_snapshots (
+    run_id integer NOT NULL,
+    provider_id integer NOT NULL,
+    creation_request_id uuid NOT NULL,
+    checklist_template_id integer NOT NULL,
+    template_version integer NOT NULL,
+    name text NOT NULL,
+    provider_type text NOT NULL,
+    proposed_start_date date,
+    archived_at timestamp with time zone,
+    captured_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    as_of date NOT NULL,
+    history_truncated boolean NOT NULL,
+    fingerprint text NOT NULL,
+    monitoring_rules_version text DEFAULT '1'::text NOT NULL,
+    CONSTRAINT qa_progress_snapshots_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
+    CONSTRAINT qa_progress_snapshots_monitoring_rules_version_check CHECK ((monitoring_rules_version = '1'::text)),
+    CONSTRAINT qa_progress_snapshots_name_check CHECK ((btrim(name) <> ''::text)),
+    CONSTRAINT qa_progress_snapshots_provider_type_check CHECK ((btrim(provider_type) <> ''::text)),
+    CONSTRAINT qa_progress_snapshots_template_version_check CHECK ((template_version > 0))
+);
+
+
+--
+-- Name: TABLE qa_progress_snapshots; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.qa_progress_snapshots IS 'Immutable fictional provider profile and full-progress freshness identity captured before unified outbound work; never embedded.';
+
+
+--
+-- Name: qa_question_plans; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qa_question_plans (
+    run_id integer NOT NULL,
+    scope text NOT NULL,
+    reason text,
+    responsibility_requested boolean NOT NULL,
+    model text,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT qa_question_plans_model_check CHECK ((btrim(model) <> ''::text)),
+    CONSTRAINT qa_question_plans_reason_check CHECK ((reason = ANY (ARRAY['clarify_question'::text, 'other_provider'::text, 'write_request'::text, 'unrelated_topic'::text]))),
+    CONSTRAINT qa_question_plans_scope_check CHECK ((scope = ANY (ARRAY['onboarding'::text, 'licensing'::text, 'mixed'::text, 'clarification'::text, 'unsupported'::text])))
+);
+
+
+--
+-- Name: TABLE qa_question_plans; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.qa_question_plans IS 'One immutable structured scope decision and planning model per unified question; no regeneration on retry.';
 
 
 --
@@ -856,6 +1044,8 @@ CREATE TABLE public.qa_runs (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     completed_at timestamp with time zone,
     became_outdated boolean DEFAULT false NOT NULL,
+    mode text DEFAULT 'licensing'::text NOT NULL,
+    guidance_unavailable boolean DEFAULT false NOT NULL,
     CONSTRAINT qa_runs_check CHECK (((requirement_id IS NULL) = (requirement_name IS NULL))),
     CONSTRAINT qa_runs_check1 CHECK (((topic_hint IS NULL) OR (requirement_id IS NOT NULL))),
     CONSTRAINT qa_runs_check2 CHECK ((((state = 'processing'::text) AND (completed_at IS NULL) AND (outcome IS NULL) AND (NOT became_outdated)) OR ((state = 'completed'::text) AND (completed_at IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome <> 'service_unavailable'::text)) OR ((state = 'failed'::text) AND (completed_at IS NOT NULL) AND (NOT (outcome IS DISTINCT FROM 'service_unavailable'::text))))),
@@ -870,6 +1060,7 @@ CREATE TABLE public.qa_runs (
     CONSTRAINT qa_runs_generation_model_check CHECK ((btrim(generation_model) <> ''::text)),
     CONSTRAINT qa_runs_jurisdiction_check CHECK ((btrim(jurisdiction) <> ''::text)),
     CONSTRAINT qa_runs_missing_facts_check CHECK ((btrim(missing_facts) <> ''::text)),
+    CONSTRAINT qa_runs_mode_check CHECK ((mode = ANY (ARRAY['licensing'::text, 'unified'::text]))),
     CONSTRAINT qa_runs_outcome_check CHECK ((outcome = ANY (ARRAY['supported'::text, 'more_information_needed'::text, 'conflicting_guidance'::text, 'cannot_answer'::text, 'service_unavailable'::text]))),
     CONSTRAINT qa_runs_provider_name_check CHECK ((btrim(provider_name) <> ''::text)),
     CONSTRAINT qa_runs_provider_type_check CHECK ((btrim(provider_type) <> ''::text)),
@@ -1206,6 +1397,14 @@ ALTER TABLE public.updates ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: checklist_edits checklist_edits_id_provider_id_requirement_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checklist_edits
+    ADD CONSTRAINT checklist_edits_id_provider_id_requirement_id_key UNIQUE (id, provider_id, requirement_id);
+
+
+--
 -- Name: checklist_edits checklist_edits_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1422,6 +1621,70 @@ ALTER TABLE ONLY public.qa_corpus_versions
 
 
 --
+-- Name: qa_progress_citations qa_progress_citations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_citations
+    ADD CONSTRAINT qa_progress_citations_pkey PRIMARY KEY (run_id, claim_position, "position");
+
+
+--
+-- Name: qa_progress_citations qa_progress_citations_run_id_claim_position_evidence_positi_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_citations
+    ADD CONSTRAINT qa_progress_citations_run_id_claim_position_evidence_positi_key UNIQUE (run_id, claim_position, evidence_position, quote_start, quote_end);
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_pkey PRIMARY KEY (run_id, "position");
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_pkey PRIMARY KEY (run_id, requirement_id);
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_run_id_requirement_id_provider_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_run_id_requirement_id_provider_id_key UNIQUE (run_id, requirement_id, provider_id);
+
+
+--
+-- Name: qa_progress_snapshots qa_progress_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_snapshots
+    ADD CONSTRAINT qa_progress_snapshots_pkey PRIMARY KEY (run_id);
+
+
+--
+-- Name: qa_progress_snapshots qa_progress_snapshots_run_id_provider_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_snapshots
+    ADD CONSTRAINT qa_progress_snapshots_run_id_provider_id_key UNIQUE (run_id, provider_id);
+
+
+--
+-- Name: qa_question_plans qa_question_plans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_question_plans
+    ADD CONSTRAINT qa_question_plans_pkey PRIMARY KEY (run_id);
+
+
+--
 -- Name: qa_retrieved_chunks qa_retrieved_chunks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1475,6 +1738,14 @@ ALTER TABLE ONLY public.qa_retrieved_chunks
 
 ALTER TABLE ONLY public.qa_run_topics
     ADD CONSTRAINT qa_run_topics_pkey PRIMARY KEY (run_id, topic);
+
+
+--
+-- Name: qa_runs qa_runs_id_provider_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_runs
+    ADD CONSTRAINT qa_runs_id_provider_id_key UNIQUE (id, provider_id);
 
 
 --
@@ -1534,6 +1805,14 @@ ALTER TABLE ONLY public.requirements
 
 
 --
+-- Name: review_decisions review_decisions_id_suggestion_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.review_decisions
+    ADD CONSTRAINT review_decisions_id_suggestion_id_key UNIQUE (id, suggestion_id);
+
+
+--
 -- Name: review_decisions review_decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1555,6 +1834,14 @@ ALTER TABLE ONLY public.review_decisions
 
 ALTER TABLE ONLY public.schema_migrations
     ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
+
+
+--
+-- Name: suggestions suggestions_id_provider_id_requirement_id_update_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.suggestions
+    ADD CONSTRAINT suggestions_id_provider_id_requirement_id_update_id_key UNIQUE (id, provider_id, requirement_id, update_id);
 
 
 --
@@ -1730,6 +2017,132 @@ CREATE INDEX qa_citations_context_order ON public.qa_citations USING btree (cont
 --
 
 CREATE INDEX qa_corpus_versions_version ON public.qa_corpus_versions USING btree (version_id);
+
+
+--
+-- Name: qa_progress_citations_claim; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_citations_claim ON public.qa_progress_citations USING btree (claim_position);
+
+
+--
+-- Name: qa_progress_citations_evidence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_citations_evidence ON public.qa_progress_citations USING btree (run_id, evidence_position);
+
+
+--
+-- Name: qa_progress_citations_evidence_position; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_citations_evidence_position ON public.qa_progress_citations USING btree (evidence_position);
+
+
+--
+-- Name: qa_progress_evidence_checklist; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX qa_progress_evidence_checklist ON public.qa_progress_evidence USING btree (run_id, requirement_id) WHERE (kind = 'requirement'::text);
+
+
+--
+-- Name: qa_progress_evidence_edit; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_edit ON public.qa_progress_evidence USING btree (edit_id, provider_id, requirement_id);
+
+
+--
+-- Name: qa_progress_evidence_profile; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX qa_progress_evidence_profile ON public.qa_progress_evidence USING btree (run_id) WHERE (kind = 'provider'::text);
+
+
+--
+-- Name: qa_progress_evidence_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_provider ON public.qa_progress_evidence USING btree (provider_id);
+
+
+--
+-- Name: qa_progress_evidence_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_requirement ON public.qa_progress_evidence USING btree (run_id, requirement_id, provider_id);
+
+
+--
+-- Name: qa_progress_evidence_requirement_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_requirement_owner ON public.qa_progress_evidence USING btree (requirement_id);
+
+
+--
+-- Name: qa_progress_evidence_review; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_review ON public.qa_progress_evidence USING btree (review_id, suggestion_id);
+
+
+--
+-- Name: qa_progress_evidence_suggestion; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_suggestion ON public.qa_progress_evidence USING btree (suggestion_id, provider_id, requirement_id, update_id);
+
+
+--
+-- Name: qa_progress_evidence_update; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_evidence_update ON public.qa_progress_evidence USING btree (update_id, provider_id);
+
+
+--
+-- Name: qa_progress_requirements_definition; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_requirements_definition ON public.qa_progress_requirements USING btree (requirement_definition_id);
+
+
+--
+-- Name: qa_progress_requirements_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_requirements_owner ON public.qa_progress_requirements USING btree (requirement_id, provider_id);
+
+
+--
+-- Name: qa_progress_requirements_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_requirements_provider ON public.qa_progress_requirements USING btree (provider_id);
+
+
+--
+-- Name: qa_progress_requirements_template; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_requirements_template ON public.qa_progress_requirements USING btree (checklist_template_id);
+
+
+--
+-- Name: qa_progress_snapshots_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_snapshots_provider ON public.qa_progress_snapshots USING btree (provider_id);
+
+
+--
+-- Name: qa_progress_snapshots_template; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_snapshots_template ON public.qa_progress_snapshots USING btree (checklist_template_id);
 
 
 --
@@ -1992,6 +2405,48 @@ CREATE TRIGGER qa_corpus_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_co
 
 
 --
+-- Name: qa_progress_citations qa_progress_check_quote; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_progress_check_quote BEFORE INSERT ON public.qa_progress_citations FOR EACH ROW EXECUTE FUNCTION public.qa_progress_check_quote();
+
+
+--
+-- Name: qa_progress_citations qa_progress_citation_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_progress_citation_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_progress_citations FOR EACH ROW EXECUTE FUNCTION public.qa_progress_guard();
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_progress_evidence_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_progress_evidence FOR EACH ROW EXECUTE FUNCTION public.qa_progress_guard();
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirement_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_progress_requirement_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_progress_requirements FOR EACH ROW EXECUTE FUNCTION public.qa_progress_guard();
+
+
+--
+-- Name: qa_progress_snapshots qa_progress_snapshot_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_progress_snapshot_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_progress_snapshots FOR EACH ROW EXECUTE FUNCTION public.qa_progress_guard();
+
+
+--
+-- Name: qa_question_plans qa_question_plan_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER qa_question_plan_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_question_plans FOR EACH ROW EXECUTE FUNCTION public.qa_progress_guard();
+
+
+--
 -- Name: qa_retrieved_chunks qa_retrieval_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2154,6 +2609,126 @@ ALTER TABLE ONLY public.qa_corpus_versions
 
 ALTER TABLE ONLY public.qa_corpus_versions
     ADD CONSTRAINT qa_corpus_versions_version_id_fkey FOREIGN KEY (version_id) REFERENCES public.knowledge_versions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: qa_progress_citations qa_progress_citations_run_id_claim_position_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_citations
+    ADD CONSTRAINT qa_progress_citations_run_id_claim_position_fkey FOREIGN KEY (run_id, claim_position) REFERENCES public.qa_claims(run_id, "position") ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_citations qa_progress_citations_run_id_evidence_position_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_citations
+    ADD CONSTRAINT qa_progress_citations_run_id_evidence_position_fkey FOREIGN KEY (run_id, evidence_position) REFERENCES public.qa_progress_evidence(run_id, "position") ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_edit_id_provider_id_requirement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_edit_id_provider_id_requirement_id_fkey FOREIGN KEY (edit_id, provider_id, requirement_id) REFERENCES public.checklist_edits(id, provider_id, requirement_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_review_id_suggestion_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_review_id_suggestion_id_fkey FOREIGN KEY (review_id, suggestion_id) REFERENCES public.review_decisions(id, suggestion_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_run_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_run_id_provider_id_fkey FOREIGN KEY (run_id, provider_id) REFERENCES public.qa_progress_snapshots(run_id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_run_id_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_run_id_requirement_id_provider_id_fkey FOREIGN KEY (run_id, requirement_id, provider_id) REFERENCES public.qa_progress_requirements(run_id, requirement_id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_suggestion_id_provider_id_requirement_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_suggestion_id_provider_id_requirement_fkey FOREIGN KEY (suggestion_id, provider_id, requirement_id, update_id) REFERENCES public.suggestions(id, provider_id, requirement_id, update_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_evidence qa_progress_evidence_update_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_evidence
+    ADD CONSTRAINT qa_progress_evidence_update_id_provider_id_fkey FOREIGN KEY (update_id, provider_id) REFERENCES public.updates(id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_checklist_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_checklist_template_id_fkey FOREIGN KEY (checklist_template_id) REFERENCES public.checklist_templates(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_requirement_definition_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_requirement_definition_id_fkey FOREIGN KEY (requirement_definition_id) REFERENCES public.requirement_definitions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_requirement_id_provider_id_fkey FOREIGN KEY (requirement_id, provider_id) REFERENCES public.requirements(id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_requirements qa_progress_requirements_run_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_run_id_provider_id_fkey FOREIGN KEY (run_id, provider_id) REFERENCES public.qa_progress_snapshots(run_id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_progress_snapshots qa_progress_snapshots_checklist_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_snapshots
+    ADD CONSTRAINT qa_progress_snapshots_checklist_template_id_fkey FOREIGN KEY (checklist_template_id) REFERENCES public.checklist_templates(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: qa_progress_snapshots qa_progress_snapshots_run_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_snapshots
+    ADD CONSTRAINT qa_progress_snapshots_run_id_provider_id_fkey FOREIGN KEY (run_id, provider_id) REFERENCES public.qa_runs(id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: qa_question_plans qa_question_plans_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_question_plans
+    ADD CONSTRAINT qa_question_plans_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.qa_runs(id) ON DELETE CASCADE;
 
 
 --
@@ -2350,4 +2925,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261115000100'),
     ('20261122000100'),
     ('20261122000200'),
-    ('20261122000300');
+    ('20261122000300'),
+    ('20261129000100');

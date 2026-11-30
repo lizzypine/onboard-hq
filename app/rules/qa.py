@@ -83,10 +83,9 @@ def mismatched_type(question: str, selected: str, types: Iterable[str]) -> str |
     return None
 
 
-def validate_answer(draft: AnswerDraft, retrieved: list[RankedPassage]) -> None:
-    passages = {
-        p.chunk.id: p.chunk.text for p in retrieved if p.context_order is not None
-    }
+def _validate_outcome(draft: AnswerDraft) -> None:
+    if any(claim.progress_citations for claim in draft.claims):
+        raise InvalidAnswer("Licensing claims require reviewed licensing passages.")
     if draft.outcome == "supported" and not draft.claims:
         raise InvalidAnswer("A supported answer needs at least one cited claim.")
     if draft.outcome == "cannot_answer" and draft.claims:
@@ -98,6 +97,12 @@ def validate_answer(draft: AnswerDraft, retrieved: list[RankedPassage]) -> None:
     if (draft.outcome == "conflicting_guidance") != bool(draft.conflict_explanation):
         raise InvalidAnswer("Conflicting guidance needs an explanation.")
 
+
+def validate_answer(draft: AnswerDraft, retrieved: list[RankedPassage]) -> None:
+    _validate_outcome(draft)
+    passages = {
+        p.chunk.id: p.chunk.text for p in retrieved if p.context_order is not None
+    }
     all_spans: set[tuple[int, int, int]] = set()
     for claim in draft.claims:
         spans: set[tuple[int, int, int]] = set()

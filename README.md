@@ -73,6 +73,20 @@ can be selected through **Provider view → Archived** and restored the same way
 These controls need no additional migration. Permanent deletion remains deferred.
 The role switch is simulated, not real sign-in or access control.
 
+Use **Ask AI** at the bottom right to ask about the selected provider's onboarding
+progress or licensing requirements. The adjacent **?** explains the feature on
+hover, keyboard focus, or tap. Answers cite saved checklist/history evidence and
+approved licensing sources. They do not save checklist changes. A person or team
+is mentioned only with explicit saved handoff evidence; submitting an update does
+not make its author responsible for a delay. Unreviewed reports and earlier
+snapshots are labeled, and a new question is needed for current information.
+
+Unified answers require `20261129000100_qa_progress.sql`. The committed migration
+and schema snapshot are tested on disposable PostgreSQL; they do not apply the
+migration to Neon. Obtain separate authorization, follow the existing backup and
+migration procedure, and restart the matching app before using the new question
+box against that database. Future user accounts and assignments remain separate.
+
 To change a requirement while viewing its history, switch to **Manager**, click
 the requirement name, then choose **Edit**. Change its status, expected completion
 date, or deadline and choose **Save changes** or **Cancel**. Saved changes appear

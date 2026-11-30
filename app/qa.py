@@ -95,6 +95,21 @@ async def ask_question(
     capture = await repo.claim(request, as_of)
     if isinstance(capture, SavedAnswer):
         return capture
+    return await answer_captured(
+        repo, request, capture, embeddings, agent_factory, clock
+    )
+
+
+async def answer_captured(
+    repo: QARepository,
+    request: AskRequest,
+    capture: ClaimedQuestion,
+    embeddings: EmbeddingClient,
+    agent_factory: QAAgentFactory,
+    clock: QAClock,
+) -> SavedAnswer:
+    """Answer an already claimed licensing request without claiming or replaying it."""
+    as_of = capture.as_of
     if capture.mismatch or not capture.version_ids:
         explanation = (
             f"The question mentions {capture.mismatch}. This provider is a {capture.provider_type}."

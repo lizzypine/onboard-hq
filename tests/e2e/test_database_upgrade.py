@@ -175,13 +175,20 @@ def test_backup_restore_runs_old_app_with_original_uuid_history(page, legacy_cut
     before = []
     with psycopg.connect(rehearsal.url) as conn:
         before = conn.execute("SELECT id,creation_request_id FROM providers").fetchall()
-    # Remove the empty QA and source schemas before the historical rollback.
-    assert dbmate(rehearsal.url, "rollback").returncode == 0
-    assert dbmate(rehearsal.url, "rollback").returncode == 0
-    # The additions migration has an explicitly empty down section: it changes
-    # only dbmate's bookkeeping on rollback, leaving all schema/data intact.
-    assert dbmate(rehearsal.url, "rollback").returncode == 0
+    # Roll back every later migration, including the empty additions down,
+    # before testing the normalization refusal and original backup recovery.
     with psycopg.connect(rehearsal.url) as conn:
+        later_versions = conn.execute(
+            "SELECT version FROM schema_migrations WHERE version>%s ORDER BY version DESC",
+            ("20261115000100",),
+        ).fetchall()
+    for _ in later_versions:
+        result = dbmate(rehearsal.url, "rollback")
+        assert result.returncode == 0, result.stderr
+    with psycopg.connect(rehearsal.url) as conn:
+        assert conn.execute(
+            "SELECT max(version) FROM schema_migrations"
+        ).fetchone() == ("20261115000100",)
         assert conn.execute("SELECT initial_status FROM requirements").fetchall() == [
             (None,)
         ]

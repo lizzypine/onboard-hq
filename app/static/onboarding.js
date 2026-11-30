@@ -248,16 +248,11 @@ document.getElementById("update-form").addEventListener("submit", async event =>
 updateText.addEventListener("input", () => { state.pending = null; });
 const getProvider = () => state.provider;
 const getRole = () => roleSelect.value;
-const askAI = setupAskAI({api, getProvider, getRole,
-  onBindingsChanged: () => checklist.refreshRequirementDetails()});
+const askAI = setupAskAI({api, getProvider, getRole});
 const knowledge = setupKnowledgeManager({api, getProvider, getRole});
 
 function requirementDetails(requirement) {
-  const pending = pendingDetails.get(requirement.id);
-  const action = askAI.requirementAction(requirement);
-  if (!pending || !action) return pending || action;
-  if (!pending.contains(action)) pending.prepend(action);
-  return pending;
+  return pendingDetails.get(requirement.id);
 }
 
 requirementHistory = setupRequirementHistory({dialog: document.getElementById("history-dialog"),
