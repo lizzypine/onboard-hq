@@ -103,7 +103,9 @@ export function createProviderWizard({dialog, onSubmit, onCancel}) {
     const status = item.status.trim().toLowerCase();
     if (!values || !values.some(value => value.toLowerCase() === status)) return "unknown";
     if (status === values.at(-1).toLowerCase()) return "finished";
-    return ["pending", "scheduled", "submitted"].includes(status) ? "progress" : "attention";
+    const progress = ["pending", "scheduled", "submitted", "sent to candidate",
+      ...(selected()?.global_statuses || []).map(value => value.trim().toLowerCase())];
+    return progress.includes(status) ? "progress" : "attention";
   }
 
   function table(parent, editable, includeStandard = true) {

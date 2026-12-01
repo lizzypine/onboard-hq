@@ -86,6 +86,7 @@ def test_reviewed_additions_share_saved_workflows_and_keep_original_provider(
         "Pending",
         "Scheduled",
         "Incomplete",
+        "Sent to candidate",
         "Completed",
     ]
     assert client.get(f"/providers/{saved['id']}/checklist-edits").json() == []

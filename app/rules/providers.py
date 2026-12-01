@@ -83,7 +83,10 @@ def require_additions(
             )
         names.add(key)
         if addition.status not in status_choices(
-            template.name, addition.name, is_additional=True
+            template.name,
+            addition.name,
+            is_additional=True,
+            custom_choices=template.global_statuses,
         ):
             raise ProviderCreationInvalid(
                 "Choose a status available for this additional requirement."

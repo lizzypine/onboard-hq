@@ -182,6 +182,21 @@ $$;
 
 
 --
+-- Name: preserve_status_choice(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preserve_status_choice() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP='DELETE' AND OLD.provider_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM public.providers WHERE id=OLD.provider_id) THEN RETURN OLD; END IF;
+    RAISE EXCEPTION 'Status choices are immutable.';
+END;
+$$;
+
+
+--
 -- Name: preserve_template_identity(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -914,6 +929,7 @@ CREATE TABLE public.qa_progress_requirements (
     scheduled_date date,
     deadline date,
     version integer NOT NULL,
+    status_choice_id integer,
     CONSTRAINT qa_progress_requirements_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT qa_progress_requirements_status_check CHECK ((btrim(status) <> ''::text)),
     CONSTRAINT qa_progress_requirements_version_check CHECK ((version >= 0))
@@ -925,6 +941,13 @@ CREATE TABLE public.qa_progress_requirements (
 --
 
 COMMENT ON TABLE public.qa_progress_requirements IS 'Complete captured checklist, including assigned membership, saved values, dates, names and versions; no derived dashboard counts.';
+
+
+--
+-- Name: COLUMN qa_progress_requirements.status_choice_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.qa_progress_requirements.status_choice_id IS 'Custom vocabulary identity matched at capture time, if any.';
 
 
 --
@@ -945,9 +968,9 @@ CREATE TABLE public.qa_progress_snapshots (
     as_of date NOT NULL,
     history_truncated boolean NOT NULL,
     fingerprint text NOT NULL,
-    monitoring_rules_version text DEFAULT '1'::text NOT NULL,
+    monitoring_rules_version text DEFAULT '2'::text NOT NULL,
     CONSTRAINT qa_progress_snapshots_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT qa_progress_snapshots_monitoring_rules_version_check CHECK ((monitoring_rules_version = '1'::text)),
+    CONSTRAINT qa_progress_snapshots_monitoring_rules_version_check CHECK ((monitoring_rules_version = ANY (ARRAY['1'::text, '2'::text]))),
     CONSTRAINT qa_progress_snapshots_name_check CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT qa_progress_snapshots_provider_type_check CHECK ((btrim(provider_type) <> ''::text)),
     CONSTRAINT qa_progress_snapshots_template_version_check CHECK ((template_version > 0))
@@ -1289,6 +1312,46 @@ ALTER TABLE public.review_decisions ALTER COLUMN id ADD GENERATED ALWAYS AS IDEN
 
 CREATE TABLE public.schema_migrations (
     version character varying NOT NULL
+);
+
+
+--
+-- Name: status_choices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.status_choices (
+    id integer NOT NULL,
+    operation_id uuid NOT NULL,
+    label text NOT NULL,
+    scope text NOT NULL,
+    provider_id integer,
+    requirement_id integer,
+    reviewer_role text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT status_choices_check CHECK ((((scope = 'global'::text) AND (provider_id IS NULL) AND (requirement_id IS NULL)) OR ((scope = 'requirement'::text) AND (provider_id IS NOT NULL) AND (requirement_id IS NOT NULL)))),
+    CONSTRAINT status_choices_label_check CHECK ((((length(label) >= 1) AND (length(label) <= 80)) AND ((label COLLATE pg_unicode_fast) !~ '^[[:space:]]|[[:space:]]$'::text) AND ((label COLLATE pg_unicode_fast) !~ '[[:cntrl:]\u0080-\u009f\u2028\u2029]'::text) AND (casefold((label COLLATE pg_unicode_fast)) <> ALL (ARRAY['outstanding'::text, 'pending'::text, 'scheduled'::text, 'submitted'::text, 'incomplete'::text, 'signed'::text, 'received'::text, 'completed'::text, 'approved'::text, 'sent to candidate'::text])))),
+    CONSTRAINT status_choices_reviewer_role_check CHECK ((reviewer_role = 'manager'::text))
+);
+
+
+--
+-- Name: TABLE status_choices; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.status_choices IS 'One row stores one immutable Manager-created in-progress choice for a global or assigned-requirement status list.';
+
+
+--
+-- Name: status_choices_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.status_choices ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.status_choices_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -1909,6 +1972,22 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: status_choices status_choices_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_operation_id_key UNIQUE (operation_id);
+
+
+--
+-- Name: status_choices status_choices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: suggestions suggestions_id_provider_id_requirement_id_update_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2197,6 +2276,13 @@ CREATE INDEX qa_progress_requirements_provider ON public.qa_progress_requirement
 
 
 --
+-- Name: qa_progress_requirements_status_choice; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qa_progress_requirements_status_choice ON public.qa_progress_requirements USING btree (status_choice_id) WHERE (status_choice_id IS NOT NULL);
+
+
+--
 -- Name: qa_progress_requirements_template; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2299,6 +2385,27 @@ CREATE INDEX requirements_definition ON public.requirements USING btree (require
 --
 
 CREATE INDEX requirements_membership ON public.requirements USING btree (checklist_template_id, requirement_definition_id);
+
+
+--
+-- Name: status_choices_global_label; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX status_choices_global_label ON public.status_choices USING btree (casefold((label COLLATE pg_unicode_fast))) WHERE (scope = 'global'::text);
+
+
+--
+-- Name: status_choices_requirement_label; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX status_choices_requirement_label ON public.status_choices USING btree (provider_id, requirement_id, casefold((label COLLATE pg_unicode_fast))) WHERE (scope = 'requirement'::text);
+
+
+--
+-- Name: status_choices_requirement_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX status_choices_requirement_owner ON public.status_choices USING btree (requirement_id, provider_id);
 
 
 --
@@ -2446,6 +2553,13 @@ CREATE TRIGGER preserve_requirement_comment BEFORE DELETE OR UPDATE ON public.re
 --
 
 CREATE TRIGGER preserve_requirement_owner BEFORE UPDATE ON public.requirements FOR EACH ROW EXECUTE FUNCTION public.preserve_requirement_owner();
+
+
+--
+-- Name: status_choices preserve_status_choice; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_status_choice BEFORE DELETE OR UPDATE ON public.status_choices FOR EACH ROW EXECUTE FUNCTION public.preserve_status_choice();
 
 
 --
@@ -2801,6 +2915,14 @@ ALTER TABLE ONLY public.qa_progress_requirements
 
 
 --
+-- Name: qa_progress_requirements qa_progress_requirements_status_choice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qa_progress_requirements
+    ADD CONSTRAINT qa_progress_requirements_status_choice_id_fkey FOREIGN KEY (status_choice_id) REFERENCES public.status_choices(id);
+
+
+--
 -- Name: qa_progress_snapshots qa_progress_snapshots_checklist_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2945,6 +3067,14 @@ ALTER TABLE ONLY public.review_decisions
 
 
 --
+-- Name: status_choices status_choices_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_requirement_id_provider_id_fkey FOREIGN KEY (requirement_id, provider_id) REFERENCES public.requirements(id, provider_id) ON DELETE CASCADE;
+
+
+--
 -- Name: suggestions suggestions_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3028,4 +3158,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261122000200'),
     ('20261122000300'),
     ('20261129000100'),
-    ('20261130000100');
+    ('20261130000100'),
+    ('20261130000200');

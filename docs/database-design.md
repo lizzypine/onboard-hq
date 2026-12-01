@@ -6,7 +6,7 @@ This document records the reviewed PostgreSQL data model for the synthetic
 provider-onboarding prototype. It is a design reference, not an implementation
 plan or executable SQL. Keep `docs/proposal.md` unchanged.
 
-The implemented relational model contains **thirty-four application tables**, described
+The implemented relational model contains **thirty-five application tables**, described
 by [the generated schema](../db/schema.sql) and
 [the migration definitions](../db/migrations/). The first three migrations describe
 the former eight-table UUID/JSON schema; the fourth performs the coordinated
@@ -16,7 +16,9 @@ values for creation recovery, retaining twelve onboarding tables. The sixth adds
 licensing knowledge tables for the source foundation. The seventh adds six
 tables for retained questions and citations. The eighth adds five relations for
 unified question plans and captured onboarding evidence. The ninth adds standalone
-requirement comments and optional comments on saved edits and decisions. These
+requirement comments and optional comments on saved edits and decisions. The
+tenth migration adds a scoped status-choice catalog and a nullable captured
+vocabulary reference on QA progress requirements. These
 definitions are implemented in migrations and the generated snapshot; availability
 in an application database depends on explicitly applying migrations. Migrations are not applied
 automatically; follow [the cutover runbook](database-cutover.md) for an existing
@@ -114,6 +116,7 @@ erDiagram
     suggestions ||--o| review_decisions : receives
     requirements ||--o{ checklist_edits : has_manual_history
     requirements ||--o{ requirement_comments : has_reported_comments
+    requirements ||--o{ status_choices : has_scoped_choices
 ```
 
 ## Column-level model
@@ -465,6 +468,71 @@ Comments remain reported text outside Ask AI evidence, inferred assignments, and
 the licensing corpus; explicit SQL projections also exclude attached comments
 from existing captured progress evidence.
 
+## Custom status choices
+
+The [custom status design](superpowers/specs/2026-11-30-custom-status-choices-design.md)
+uses the existing simulated Manager as the prototype's super user. The target is
+implemented by `20261130000200_status_choices.sql` and represented in
+`db/schema.sql`; this is not a claim that it has been applied to Neon. Its live
+migration needs separate authorization from the prior comments migration.
+
+One row stores one immutable Manager-created in-progress choice for a global or assigned-requirement status list.
+
+| `status_choices` column | PostgreSQL type | Required | Constraint |
+| --- | --- | --- | --- |
+| `id` | `integer` | Yes | Identity primary key |
+| `operation_id` | `uuid` | Yes | Unique retry identity |
+| `label` | `text` | Yes | Trimmed single line, 1–80 characters; reserved built-ins rejected |
+| `scope` | `text` | Yes | `global` or `requirement`, checked with ownership |
+| `provider_id` | `integer` | Scoped only | NULL for global; part of composite ownership key |
+| `requirement_id` | `integer` | Scoped only | FK with provider to `requirements(id,provider_id)`, ON DELETE CASCADE |
+| `reviewer_role` | `text` | Yes | Checked `manager`; simulated attribution |
+| `created_at` | `timestamptz` | Yes | Actual event time, `clock_timestamp()` |
+
+**This requirement only** adds a choice to one candidate's assigned checklist row.
+**All status lists** makes it available for current/future provider checklists
+across types and creation-time additional requirements. Existing membership,
+templates, saved statuses/dates and requirement versions are unchanged. Creation
+of a choice does not save a checklist draft or approve a suggestion.
+
+Normalized unique indexes use PostgreSQL 18 Unicode case-folding for global labels
+and for labels within each assigned requirement. Global and local choices can
+share a normalized label; local identity takes precedence on its own requirement.
+An ownership index covers the composite foreign key. Choices are immutable,
+with the existing provider-deletion exception for scoped rows; global rows are
+shared catalog configuration and cannot be deleted through ordinary writes.
+
+Manager authorization is enforced before writes. Serialize the UUID retry lock,
+catalog duplicate checks, then the owning provider lock for scoped creation;
+archived providers accept no new scoped choices. Identical retries reconstruct
+the immutable receipt and conflicting scope/ownership/label reuse fails. Recovery
+by UUID is read-only; the browser freezes attempts and requires explicit retries.
+
+**Sent to candidate** is a built-in in-progress choice in every list. All custom
+labels also mean in progress; no custom finished status or renaming/deleting
+existing statuses is introduced. Unknown unregistered statuses retain Needs
+review. Registering an existing unrecognized label can recognize its meaning,
+but never writes a status or advances a checklist version.
+
+Current requirement models derive optional `status_choice_id` by matching their
+current label against applicable immutable catalog rows. Pure monitoring uses
+that vocabulary identity rather than a stored completion flag. Keep base
+`db/queries.py` independent of this later schema; hydrate catalog metadata in
+current dashboard/provider reads, validation, and progress capture.
+
+The nullable `qa_progress_requirements.status_choice_id` references
+`status_choices(id)` with explicit ON DELETE NO ACTION and a partial FK index.
+Captured answers retain the exact matched identity; old snapshots retain NULL.
+Later catalog changes cannot reinterpret captured counts, and fingerprints flag
+changed live semantics. New progress snapshots use monitoring rules version
+`2`; retained version `1` snapshots preserve the earlier interpretation of
+free-text Sent to candidate as Needs review. Version differences mark historical
+answers outdated even on the same Hawaii date. Existing snapshots are not
+rewritten. Dashboard metadata also supplies server-authored canonical aliases
+for local/global labels so dropdowns use the same Unicode matching as saves.
+This does not add comments to evidence, change licensing
+retrieval, or introduce accounts. All migration tests use disposable PostgreSQL.
+
 ## Foreign keys, cardinality, and deletion policy
 
 The composite keys below are intentional integrity constraints; they prevent a
@@ -492,6 +560,8 @@ non-NULL template ID; direct provider/definition relationships protect every row
 | `review_decisions.suggestion_id` | `suggestions.id` | One to zero or one | CASCADE |
 | `checklist_edits.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many | CASCADE |
 | `requirement_comments.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many | CASCADE |
+| `status_choices.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many; scoped choices only | CASCADE |
+| `qa_progress_requirements.status_choice_id` | `status_choices.id` | One to many; nullable captured vocabulary | NO ACTION |
 
 Every "many" can be zero. Normal application creation still requires a configured,
 nonempty template and initializes its full provider checklist in one transaction.

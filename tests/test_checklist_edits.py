@@ -335,6 +335,7 @@ def test_unfamiliar_verbatim_status_and_other_type_do_not_gain_dentist_rules(
         "Outstanding",
         "Pending",
         "Incomplete",
+        "Sent to candidate",
         "Received",
         "  rEcEiVeD  ",
     ]
@@ -362,7 +363,7 @@ def test_unfamiliar_verbatim_status_and_other_type_do_not_gain_dentist_rules(
     )
     assert client.get(f"/providers/{new['id']}/dashboard").json()["checklist_options"][
         0
-    ]["statuses"] == ["Outstanding"]
+    ]["statuses"] == ["Outstanding", "Sent to candidate"]
 
 
 def test_failed_audit_insert_rolls_back_requirement(client, seeded_provider):

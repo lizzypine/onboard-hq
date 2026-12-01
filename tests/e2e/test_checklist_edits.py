@@ -127,7 +127,15 @@ def test_manager_saves_three_fields_and_history_survives_restart(
     group = open_editor(page, app_server)
     status = group.get_by_role("combobox", name="Checklist status", exact=True)
     expect(status.get_by_role("option")).to_have_text(
-        ["Outstanding", "Pending", "Scheduled", "Incomplete", "Completed"]
+        [
+            "Outstanding",
+            "Pending",
+            "Scheduled",
+            "Incomplete",
+            "Sent to candidate",
+            "Completed",
+            "Make a new choice…",
+        ]
     )
     status.select_option("Completed")
     group.get_by_label("Expected completion date", exact=True).fill("2026-11-12")
@@ -354,7 +362,10 @@ def test_unfamiliar_current_and_proposed_values_are_safe_dropdown_options(
     page.get_by_role("button", name="Refresh data", exact=True).click()
     reviewed = page.get_by_role("combobox", name="Reviewed status", exact=True)
     expect(reviewed).to_have_value(raw + " proposed")
-    expect(reviewed.get_by_role("option").last).to_have_text(raw + " proposed")
+    expect(
+        reviewed.get_by_role("option", name=raw + " proposed", exact=True)
+    ).to_have_count(1)
+    expect(reviewed.get_by_role("option").last).to_have_text("Make a new choice…")
     assert page.evaluate("window.checklistInjected") is None
     expect(page.locator("#requirements img, #history-entries img")).to_have_count(0)
 

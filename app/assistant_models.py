@@ -56,7 +56,7 @@ class ProgressCapture(Contract):
     history_truncated: bool
     fingerprint: str
     outdated: bool = False
-    monitoring_rules_version: Literal["1"] = "1"
+    monitoring_rules_version: Literal["1", "2"] = "2"
 
 
 class NextActionDraft(ProgressCitationRef):

@@ -125,7 +125,7 @@ def test_browser_query_values_do_not_override_saved_monitoring(client, seeded_pr
 def test_dashboard_uses_one_provider_and_date_snapshot(
     client, seeded_provider, monkeypatch
 ):
-    original = ProviderRepository.get_provider
+    original = ProviderRepository.get_provider_status_options
     reads = []
     clocks = []
 
@@ -144,7 +144,7 @@ def test_dashboard_uses_one_provider_and_date_snapshot(
         clocks.append(True)
         return AS_OF if len(clocks) == 1 else date(2026, 11, 12)
 
-    monkeypatch.setattr(ProviderRepository, "get_provider", read_then_commit)
+    monkeypatch.setattr(ProviderRepository, "get_provider_status_options", read_then_commit)
     monkeypatch.setitem(main.app.dependency_overrides, get_monitoring_date, clock)
     first = dashboard(client, seeded_provider)
     row, indicator = row_and_indicator(first, "Drug screening")

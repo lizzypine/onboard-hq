@@ -200,7 +200,11 @@ def build_progress_claims(
         or any(r.id not in rows for r in provider.requirements)
     ):
         raise InvalidAnswer("The complete captured checklist evidence is required.")
-    monitoring = monitor_provider(provider, as_of_date=capture.as_of)
+    monitoring = monitor_provider(
+        provider,
+        as_of_date=capture.as_of,
+        monitoring_rules_version=capture.monitoring_rules_version,
+    )
     counts = monitoring.counts
     summary = (
         f"{counts.finished} of {counts.total} requirements finished; {counts.remaining} remaining; "

@@ -396,7 +396,14 @@ def test_reserved_object_names_use_normal_additional_status_choices(
     group = dialog.get_by_role("group", name="New additional requirement", exact=True)
     group.get_by_label("Requirement name", exact=True).fill(name)
     expect(group.get_by_label("Status", exact=True).get_by_role("option")).to_have_text(
-        ["Outstanding", "Pending", "Scheduled", "Incomplete", "Completed"]
+        [
+            "Outstanding",
+            "Pending",
+            "Scheduled",
+            "Incomplete",
+            "Sent to candidate",
+            "Completed",
+        ]
     )
     group.get_by_label("Status", exact=True).select_option("Completed")
     group.get_by_role("button", name="Save requirement", exact=True).click()

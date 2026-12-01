@@ -23,7 +23,9 @@ def get_monitoring_date() -> date:
 async def get_dashboard(
     repository: ProviderRepository, provider_id: int, *, as_of_date: date
 ) -> ProviderDashboard:
-    provider = await repository.get_provider(provider_id)
+    provider, choices, aliases = await repository.get_provider_status_options(
+        provider_id
+    )
     return ProviderDashboard(
         provider=provider,
         monitoring=monitor_provider(provider, as_of_date=as_of_date),
@@ -35,13 +37,16 @@ async def get_dashboard(
                     r.name,
                     r.status,
                     is_additional=r.checklist_template_id is None,
+                    custom_choices=choices[r.id],
                 ),
                 status_tone=status_tone(
                     provider.provider_type,
                     r.name,
                     r.status,
                     is_additional=r.checklist_template_id is None,
+                    status_choice_id=r.status_choice_id,
                 ),
+                status_aliases=aliases[r.id],
             )
             for r in provider.requirements
         ],

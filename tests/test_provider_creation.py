@@ -60,7 +60,12 @@ def test_catalog_and_creation_copy_the_selected_template(client, seeded_provider
     original = client.get(f"/providers/{seeded_provider.id}").json()
     catalog = client.get("/provider-types")
     assert catalog.status_code == 200
-    metadata = {"template_fingerprint", "additional_statuses", "configured_statuses"}
+    metadata = {
+        "template_fingerprint",
+        "additional_statuses",
+        "configured_statuses",
+        "global_statuses",
+    }
     assert [
         {k: v for k, v in kind.items() if k not in metadata} for kind in catalog.json()
     ] == [
@@ -72,17 +77,20 @@ def test_catalog_and_creation_copy_the_selected_template(client, seeded_provider
             "requirements": sorted(INITIAL_STATUSES),
         }
     ]
+    assert catalog.json()[0]["global_statuses"] == []
     assert catalog.json()[0]["additional_statuses"] == [
         "Outstanding",
         "Pending",
         "Scheduled",
         "Incomplete",
+        "Sent to candidate",
         "Completed",
     ]
     assert catalog.json()[0]["configured_statuses"]["offer letter"] == [
         "Outstanding",
         "Pending",
         "Incomplete",
+        "Sent to candidate",
         "Signed",
     ]
     result = create(client)

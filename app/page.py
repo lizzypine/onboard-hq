@@ -107,9 +107,9 @@ PAGE = """<!doctype html>
       .monitoring-counts { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
-  <link rel="stylesheet" href="/static/knowledge.css?v=1">
+  <link rel="stylesheet" href="/static/knowledge.css?v=2">
   <link rel="stylesheet" href="/static/history.css?v=3">
-  <script src="/static/onboarding.js?v=12" type="module"></script>
+  <script src="/static/onboarding.js?v=13" type="module"></script>
 </head>
 <body>
 <main>
@@ -195,9 +195,10 @@ PAGE = """<!doctype html>
   </section>
   <section aria-labelledby="update-heading">
     <h2 id="update-heading">3. Updates</h2>
+    <p id="update-help">Enter free text about any part of this candidate's onboarding status. Items will be reviewed for updates.</p>
     <form id="update-form" action="/updates/analyze" method="post">
       <label for="update-text">Original update</label>
-      <textarea id="update-text" required placeholder="Enter a synthetic onboarding update"></textarea>
+      <textarea id="update-text" required aria-describedby="update-help" placeholder="Enter a synthetic onboarding update"></textarea>
       <div class="actions"><button class="primary" id="submit-update" type="submit" disabled>Analyze update</button></div>
     </form>
     <p id="request-status" role="status" aria-live="polite">Loading saved data…</p>
@@ -281,12 +282,16 @@ PAGE = """<!doctype html>
           <button type="button">Which DEA forms are used?</button>
         </div>
       </form>
-      <p id="ask-status" class="knowledge-status" role="status"></p>
+      <div class="ask-feedback">
+        <span class="ask-spinner" aria-hidden="true" hidden></span>
+        <p id="ask-status" class="knowledge-status" role="status" aria-live="polite"></p>
+        <span class="ask-elapsed knowledge-muted" aria-hidden="true" hidden></span>
+      </div>
       <div class="knowledge-actions">
         <button type="button" id="check-answer" hidden>Check for answer</button>
         <button type="button" id="dismiss-question" hidden>Start a new question</button>
       </div>
-      <div id="ask-answer" class="knowledge-answer" aria-live="polite"></div>
+      <div id="ask-answer" class="knowledge-answer" aria-live="polite" aria-busy="false"></div>
       <details id="ask-history" class="knowledge-history">
         <summary>Question history</summary>
         <div id="ask-history-items"></div>

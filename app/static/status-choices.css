@@ -1,0 +1,7 @@
+#status-choice-dialog { width: min(560px, calc(100vw - 24px)); padding: 0; }
+#status-choice-dialog form, #status-choice-dialog fieldset { min-width: 0; }
+#status-choice-dialog fieldset { margin: 12px 0; border: 1px solid #cbd8df; padding: 14px; }
+#status-choice-dialog input[type="text"] { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; }
+#status-choice-dialog .status-choice-scope { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+#status-choice-dialog input[type="radio"] { width: auto; margin: 0; }
+.status-choice-recovery p:empty { display: none; }
