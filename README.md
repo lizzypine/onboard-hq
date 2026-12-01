@@ -101,7 +101,7 @@ command passes the connection URL to `pg_dump` as a process argument. The commit
 using the same migrations and PostgreSQL 18 tools. Regenerate it there after schema
 changes; keep Neon credentials in the environment only.
 
-The onboarding slice has twelve application tables, with integer resource IDs, whole-checklist
+The onboarding slice has thirteen application tables, with integer resource IDs, whole-checklist
 versions, normalized captured context/warnings, and immutable manual edit history.
 The UUID-to-integer change requires a coordinated maintenance-window cutover for an
 existing database; stop/drain the old application and verify a final backup before
@@ -244,7 +244,7 @@ dialog. It shows original updates, supporting text, decisions, manual edits, and
 saved before/after values, with simulated Manager attribution for reviews and edits.
 Choose **All update history** in the checklist heading to see every saved update,
 including unmatched, failed, and unfinished analysis, or select a requirement in
-the dialog to filter its activity. History is read-only; pending review controls
+the dialog to filter its activity. Historical evidence is read-only; pending review controls
 remain beneath their checklist rows. **Refresh history** keeps the selected filter
 and unchanged review/edit drafts. Close or press Escape to return to the checklist;
 changing providers or reloading the page closes history. The visible Non-manager
@@ -260,8 +260,9 @@ In **Manager** mode, use a checklist row's **Edit** action to change **Status**,
 **Expected completion date**, or **Deadline**, then **Save changes** or **Cancel**. Status
 uses a requirement-specific dropdown, including the existing value when unfamiliar.
 Dates are explicit full dates; clearing either date removes it on Save. Changing
-one date never substitutes it for the other. No-op/invalid drafts cannot be saved.
-Changing role/provider or choosing Refresh data discards unsaved drafts.
+one date never substitutes it for the other. Empty/invalid drafts cannot be saved.
+Save or cancel a nonempty comment before changing role/provider or refreshing.
+Other unsaved checklist drafts retain their existing reset behavior.
 Analyzing an update preserves an open manual edit when that requirement's saved
 version has not changed, including incomplete date input. Review dropdown choices
 preserve the exact saved/proposed status wording when selected or approved.
@@ -278,6 +279,27 @@ when browser storage is available. Return to that provider in Manager mode to re
 the retry cannot reapply changes over later progress. A confirmed save with a failed
 view refresh says it was saved; **Refresh data** or retry loads the saved state.
 Manual saves appear alongside updates and review decisions in newest-first history.
+
+Use **Add comment** on a checklist requirement to record administrative activity
+such as "Sent out to candidate". Both simulated roles can save comments on active
+providers. Comments appear in that requirement's history and persist after reload;
+they never change statuses, dates, versions, or monitoring counts. Close and reopen
+the same requirement's history to continue an unsaved comment; **Cancel** discards
+it. Comments cannot be edited or deleted; add another note to correct an earlier one.
+
+Manager checklist edits and each Approve/Approve with corrections/Reject decision
+also have **Comment (optional)**. A Manager entering only a comment sees **Save
+comment**; a real checklist change saves its comment with the edit. Comments accept
+up to 2,000 characters of plain text and remain outside Ask AI's evidence.
+Archived providers' comments are viewable without new comment controls.
+
+If a comment response is lost, use **Retry saved comment** in the matching history
+dialog. The original request and simulated role are retained across reloads when
+browser storage is available. Review decisions similarly provide **Retry retained
+Manager decision**. Reload checks saved history without automatically submitting
+another write; a saved decision's original comment cannot be overwritten.
+The comments migration must be applied before using this feature; obtain separate
+authorization before applying it to the Neon application database.
 
 In **Manager** mode, the green **+ Add provider** button opens five steps: fictional
 name, configured provider type dropdown (including when only one is available),

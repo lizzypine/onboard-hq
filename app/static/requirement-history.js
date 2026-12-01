@@ -1,9 +1,10 @@
 "use strict";
 
-import {historyEvents} from "./history-events.js";
-import {renderHistoryEntry} from "./history-render.js";
+import {historyEvents} from "./history-events.js?v=2";
+import {renderHistoryEntry} from "./history-render.js?v=2";
 
-export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onEditorView, onRetry}) {
+export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onEditorView, onRetry,
+  onComment, onCommentView, onCommentRetry, canSelect = () => true}) {
   const filter = dialog.querySelector("#history-requirement");
   const context = dialog.querySelector("#history-context");
   const current = dialog.querySelector("#history-current");
@@ -14,7 +15,11 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   const editorHost = dialog.querySelector("#history-editor");
   const editNotice = dialog.querySelector("#history-edit-status");
   const retry = dialog.querySelector("#retry-history-edit");
-  let provider = null, updates = [], edits = [], selectedId = null, busy = false;
+  const addComment = dialog.querySelector("#add-history-comment");
+  const commentRetry = dialog.querySelector("#retry-history-comment");
+  const commentNotice = dialog.querySelector("#history-comment-status");
+  const commentHost = dialog.querySelector("#history-comment-editor");
+  let provider = null, updates = [], edits = [], comments = [], selectedId = null, busy = false;
   let opener = null, openerId = null, openingProvider = null;
   let deferredFocus = null;
   let editing = false, focusEdit = false;
@@ -29,6 +34,13 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     retry.hidden = !view.canRetry;
     retry.disabled = busy;
     if (focusEdit && !edit.hidden && !edit.disabled) { edit.focus(); focusEdit = false; }
+    const commentView = onCommentView(dialog.open ? selectedId : null, dialog.open ? commentHost : null);
+    addComment.hidden = !commentView.canComment || commentView.editing || view.editing;
+    addComment.disabled = busy || commentView.blocked;
+    commentRetry.hidden = !commentView.canRetry;
+    commentRetry.disabled = busy;
+    commentNotice.textContent = commentView.message;
+    if (commentView.editing) edit.disabled = true;
   }
 
   function focusOpener(source, requirementId) {
@@ -57,7 +69,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
       }
     }
     entries.replaceChildren();
-    const events = historyEvents(provider.id, updates, edits, selectedId);
+    const events = historyEvents(provider.id, updates, edits, selectedId, comments);
     if (!events.length) {
       const empty = document.createElement("p");
       empty.textContent = selectedId === null ? "No saved updates yet." : "No saved activity for this requirement.";
@@ -66,8 +78,9 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     events.forEach(entry => renderHistoryEntry(entries, entry));
   }
 
-  function open(requirementId = null, source = trigger) {
+  function open(requirementId = null, source = trigger, compose = false) {
     if (!provider || busy || (requirementId !== null && !provider.requirements.some(item => item.id === requirementId))) return;
+    if (!canSelect(provider.id, requirementId)) return;
     selectedId = requirementId;
     filter.value = requirementId === null ? "" : String(requirementId);
     opener = source; openerId = requirementId; openingProvider = provider.id;
@@ -77,13 +90,14 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     dialog.showModal();
     syncEditor();
     dialog.querySelector(".history-body").scrollTop = 0;
+    if (compose) onComment(selectedId);
   }
 
   trigger.addEventListener("click", () => open());
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Tab") return;
-    const controls = [...dialog.querySelectorAll("button,select,input")].filter(node => !node.matches(":disabled") && node.getClientRects().length);
+    const controls = [...dialog.querySelectorAll("button,select,input,textarea")].filter(node => !node.matches(":disabled") && node.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -98,13 +112,17 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     opener = null;
   });
   filter.addEventListener("change", () => {
-    selectedId = filter.value === "" ? null : Number(filter.value);
+    const nextId = filter.value === "" ? null : Number(filter.value);
+    if (!canSelect(provider.id, nextId)) { filter.value = selectedId === null ? "" : String(selectedId); return; }
+    selectedId = nextId;
     draw();
     focusEdit = false;
     syncEditor();
   });
   edit.addEventListener("click", () => onEdit(selectedId));
   retry.addEventListener("click", onRetry);
+  addComment.addEventListener("click", () => onComment(selectedId));
+  commentRetry.addEventListener("click", onCommentRetry);
   refresh.addEventListener("click", async () => {
     if (busy || !provider) return;
     notice.textContent = "Refreshing history…";
@@ -128,9 +146,9 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
         deferredFocus = null;
       }
     },
-    render(nextProvider, nextUpdates, nextEdits) {
+    render(nextProvider, nextUpdates, nextEdits, nextComments = []) {
       const sameProvider = provider?.id === nextProvider?.id;
-      provider = nextProvider; updates = nextUpdates; edits = nextEdits;
+      provider = nextProvider; updates = nextUpdates; edits = nextEdits; comments = nextComments;
       if (!sameProvider || !provider) {
         deferredFocus = null;
         openingProvider = null;

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from app.agent import build_agent
 from app.checklist import edit_checklist
 from app.checklist_models import ChecklistEdit, ChecklistEditRequest
+from app.comment_routes import router as comment_router
 from app.database import (
     DatabaseConfigurationError,
     DatabasePool,
@@ -42,6 +43,7 @@ from app.providers import add_provider
 from app.qa_routes import router as qa_router
 from app.repository import RecordNotFound
 from app.repository.checklist import ChecklistRepository
+from app.repository.comments import CommentConflict
 from app.repository.provider_lifecycle import ProviderLifecycleRepository
 from app.repository.providers import ProviderRepository
 from app.repository.reviews import ReviewRepository
@@ -283,6 +285,8 @@ def create_app() -> FastAPI:
     application.include_router(router)
     application.include_router(knowledge_router)
     application.include_router(qa_router)
+    application.include_router(comment_router)
+    application.add_exception_handler(CommentConflict, review_conflict)
     application.add_exception_handler(QuestionConflict, review_conflict)
     application.add_exception_handler(QuestionScopeError, review_invalid)
     application.add_exception_handler(KnowledgeForbidden, review_forbidden)

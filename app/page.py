@@ -108,8 +108,8 @@ PAGE = """<!doctype html>
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=1">
-  <link rel="stylesheet" href="/static/history.css?v=2">
-  <script src="/static/onboarding.js?v=11" type="module"></script>
+  <link rel="stylesheet" href="/static/history.css?v=3">
+  <script src="/static/onboarding.js?v=12" type="module"></script>
 </head>
 <body>
 <main>
@@ -201,6 +201,11 @@ PAGE = """<!doctype html>
       <div class="actions"><button class="primary" id="submit-update" type="submit" disabled>Analyze update</button></div>
     </form>
     <p id="request-status" role="status" aria-live="polite">Loading saved data…</p>
+    <p id="review-recovery-status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button type="button" id="retry-review" hidden>Retry retained Manager decision</button>
+      <button type="button" id="dismiss-review" hidden>Dismiss retained decision</button>
+    </div>
   </section>
   <dialog id="history-dialog" aria-labelledby="history-heading">
     <header>
@@ -221,6 +226,12 @@ PAGE = """<!doctype html>
       </div>
       <p id="history-edit-status" role="status" aria-live="polite"></p>
       <div id="history-editor"></div>
+      <div class="history-comment-actions">
+        <button type="button" id="add-history-comment" hidden>Add comment</button>
+        <button type="button" id="retry-history-comment" hidden>Retry saved comment</button>
+      </div>
+      <p id="history-comment-status" role="status" aria-live="polite"></p>
+      <div id="history-comment-editor"></div>
       <p class="notice">Showing saved records. Pending review controls remain beneath the matching checklist requirement.</p>
       <p id="history-status" role="status" aria-live="polite"></p>
       <div id="history-entries"></div>

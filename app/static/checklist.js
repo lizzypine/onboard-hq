@@ -34,7 +34,9 @@ function monitoringLabel(indicator) {
   return indicator.deadline_state === "due_today" ? "Outstanding — due today" : "Outstanding";
 }
 
-export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvider, onHistory, onEditorChange = () => {}, requirementDetails = () => null}) {
+export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvider, onHistory,
+  onCommentSave, commentPending = () => false, canOpenEditor = () => true,
+  onEditorChange = () => {}, requirementDetails = () => null}) {
   const body = document.getElementById("requirements");
   const notice = document.getElementById("checklist-status");
   const retry = document.getElementById("retry-checklist");
@@ -126,7 +128,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     body.querySelectorAll(".checklist-edit-button").forEach(button => {
       button.disabled = busy || needsRefresh || Boolean(pending) || (editId !== null && Number(button.closest(".requirement-row").dataset.requirementId) !== editId);
     });
-    body.querySelectorAll(".requirement-history-trigger").forEach(button => { button.disabled = busy; });
+    body.querySelectorAll(".requirement-history-trigger,.requirement-comment-trigger").forEach(button => { button.disabled = busy; });
     if (syncDraft) syncDraft();
     showNotice();
     renderLegacy();
@@ -144,11 +146,12 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
   function startEdit(requirementId) {
     if (busy || needsRefresh || pending || !provider || provider.archived_at || roleSelect.value !== "manager"
         || (editId !== null && editId !== requirementId)) return;
+    if (!canOpenEditor()) return;
     const requirement = provider.requirements.find(item => item.id === requirementId);
     if (!requirement) return;
     if (editId === null) {
       editId = requirementId;
-      draft = {status: requirement.status, scheduled_date: requirement.scheduled_date, deadline: requirement.deadline};
+      draft = {status: requirement.status, scheduled_date: requirement.scheduled_date, deadline: requirement.deadline, comment: null};
       message = "";
       draw();
     }
@@ -213,11 +216,25 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       input.addEventListener("input", () => { draft[field] = input.value || null; syncDraft(); });
       input.addEventListener("change", () => { draft[field] = input.value || null; syncDraft(); });
     }
+    const commentLabel = text(fields, "label", "Comment (optional)", "checklist-comment");
+    const comment = document.createElement("textarea");
+    comment.rows = 3;
+    comment.placeholder = "Sent out to candidate";
+    comment.value = draft.comment || "";
+    commentLabel.append(comment);
+    comment.addEventListener("input", () => { draft.comment = comment.value.trim() || null; syncDraft(); });
     const actions = text(fields, "div", "", "actions");
     const save = text(actions, "button", "Save changes", "primary");
     save.type = "button";
-    save.addEventListener("click", () => {
+    save.addEventListener("click", async () => {
       if (save.disabled || busy || pending) return;
+      const valuesChanged = ["status", "scheduled_date", "deadline"].some(field => draft[field] !== requirement[field]);
+      if (!valuesChanged) {
+        if (await onCommentSave(requirement.id, draft.comment)) {
+          editId = null; draft = null; draw();
+        }
+        return;
+      }
       pending = {providerId: provider.id, providerName: provider.name, requirementId: requirement.id, confirmed: false,
         body: {operation_id: crypto.randomUUID(), expected_version: requirement.version, ...draft}};
       remember();
@@ -232,11 +249,17 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         const edited = (item.input.value || null) !== (requirement[field] || null);
         changed ||= edited;
         valid &&= item.input.checkValidity();
-        item.input.disabled = Boolean(pending);
+        item.input.disabled = Boolean(pending) || commentPending() || Boolean(provider?.archived_at);
         item.wrapper.classList.toggle("manual-change", edited);
         item.change.textContent = !item.input.checkValidity() ? "Enter a complete valid date." : edited ? "Will change" : "Unchanged";
       }
-      save.disabled = busy || Boolean(pending) || !valid || !changed;
+      const count = [...comment.value.trim()].length;
+      comment.setCustomValidity(count > 2000 ? "Use 2,000 characters or fewer." : "");
+      comment.disabled = Boolean(pending) || commentPending();
+      comment.readOnly = Boolean(provider?.archived_at);
+      cancel.disabled = Boolean(pending) || commentPending();
+      save.textContent = !changed && count ? "Save comment" : "Save changes";
+      save.disabled = busy || Boolean(pending) || commentPending() || Boolean(provider?.archived_at) || !valid || count > 2000 || (!changed && !count);
     };
   }
 
@@ -282,6 +305,12 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       history.type = "button";
       history.setAttribute("aria-haspopup", "dialog");
       history.addEventListener("click", () => onHistory(requirement, history));
+      if (!provider.archived_at) {
+        const addComment = text(name, "button", "Add comment", "requirement-comment-trigger");
+        addComment.type = "button";
+        addComment.disabled = busy;
+        addComment.addEventListener("click", () => onHistory(requirement, addComment, true));
+      }
       if (requirement.checklist_template_id === null) text(name, "span", "Additional · this provider only", "provider-additional-label");
       if (editId === requirement.id) text(name, "span", "Editing", "editing-label");
       text(row, "td", "").append(statusBadge(requirement.status, catalog.get(requirement.id)?.status_tone));
@@ -344,10 +373,18 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       const unchanged = provider?.id === nextProvider?.id && previous && next && previous.version === next.version
         && !nextProvider.archived_at && roleSelect.value === "manager";
       const preservedEditor = unchanged ? editorRow : null;
+      const retainedComment = !pending?.confirmed && provider?.id === nextProvider?.id && previous && next && draft?.comment;
       if (previous && !unchanged && provider?.id === nextProvider?.id && !pending?.confirmed) {
         message = "The checklist changed. Reopen Edit to use the current saved values.";
       }
-      if (!preservedEditor) { editId = null; draft = null; }
+      if (!preservedEditor) {
+        if (retainedComment) {
+          draft = {status: next.status, scheduled_date: next.scheduled_date, deadline: next.deadline, comment: retainedComment};
+          message = nextProvider.archived_at
+            ? "The provider is archived. Your comment is retained for reading or copying; Cancel discards it."
+            : "The checklist changed. Your comment is retained; review the refreshed saved values before saving.";
+        } else { editId = null; draft = null; }
+      }
       provider = nextProvider;
       monitoring = nextMonitoring;
       options = nextOptions;
@@ -355,6 +392,17 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     },
     setBusy(value) { busy = value; syncControls(); },
     resetDraft() { editId = null; draft = null; draw(); },
+    hasCommentDraft() { return Boolean(draft?.comment); },
+    hasEditor() { return editId !== null; },
+    resolveComment(attempt) {
+      if (attempt.origin === "checklist" && provider?.id === attempt.providerId
+          && editId === attempt.requirementId && draft?.comment === attempt.body.comment) {
+        editId = null; draft = null; draw();
+      }
+    },
+    commentFeedback(value, requirementId) {
+      if (editId === requirementId || editId === null) { message = value; syncControls(); }
+    },
     syncRole() { editId = null; draft = null; draw(); },
     onSnapshotLoaded(edits = []) {
       if (legacyResult?.kind === "saved" && provider?.id === legacyResult.provider.id

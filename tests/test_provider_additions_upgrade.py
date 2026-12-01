@@ -9,16 +9,12 @@ from uuid import uuid4
 import psycopg
 from psycopg import sql
 
-from app.checklist_models import ChecklistEditRequest
 from app.database import create_pool
 from app.models import (
     AnalyzeUpdateResponse,
-    ReviewRequest,
     SubmitUpdateRequest,
     SuggestedChange,
 )
-from app.repository.checklist import ChecklistRepository
-from app.repository.reviews import ReviewRepository
 from app.repository.updates import UpdateRepository
 from db.seed import seed_synthetic
 from tests.database import ROOT, disposable_database, migrate_test_database
@@ -50,6 +46,9 @@ def stored_rows(url, historical=None):
                         "initial_deadline",
                     ]:
                         row.pop(field, None)
+            if table in {"checklist_edits", "review_decisions"}:
+                for row in rows:
+                    row.pop("comment", None)
             result[table] = sorted(json.dumps(row, sort_keys=True) for row in rows)
     return result
 
@@ -78,21 +77,40 @@ async def initialize_history(url):
                 ],
             ),
         )
-        await ReviewRepository(pool).decide(
-            saved.suggestions[0].id, ReviewRequest(action="approve")
-        )
         item = next(r for r in provider.requirements if r.name == "Drug screening")
-        await ChecklistRepository(pool).edit(
-            provider.id,
-            item.id,
-            ChecklistEditRequest(
-                operation_id=uuid4(),
-                expected_version=1,
-                status="Pending",
-                scheduled_date=date(2026, 12, 10),
-                deadline=date(2026, 12, 20),
-            ),
-        )
+        # Populate the historical schema using its own columns, without requiring
+        # current repositories to operate against an unmigrated database.
+        async with pool.connection() as conn:
+            await conn.execute(
+                """INSERT INTO review_decisions(suggestion_id,outcome,previous_status,
+                previous_scheduled_date,applied_status,applied_scheduled_date,reviewer_role)
+                VALUES (%s,'approved',%s,%s,'Completed',%s,'manager')""",
+                (
+                    saved.suggestions[0].id,
+                    item.status,
+                    item.scheduled_date,
+                    item.scheduled_date,
+                ),
+            )
+            await conn.execute(
+                """INSERT INTO checklist_edits(operation_id,provider_id,requirement_id,
+                expected_version,resulting_version,previous_status,previous_scheduled_date,
+                previous_deadline,applied_status,applied_scheduled_date,applied_deadline,reviewer_role)
+                VALUES (%s,%s,%s,1,2,'Completed',%s,%s,'Pending',%s,%s,'manager')""",
+                (
+                    uuid4(),
+                    provider.id,
+                    item.id,
+                    item.scheduled_date,
+                    item.deadline,
+                    date(2026, 12, 10),
+                    date(2026, 12, 20),
+                ),
+            )
+            await conn.execute(
+                "UPDATE requirements SET status='Pending',scheduled_date=%s,deadline=%s,version=2 WHERE id=%s",
+                (date(2026, 12, 10), date(2026, 12, 20), item.id),
+            )
 
 
 def test_additions_upgrade_preserves_version_four_evidence_and_seed(tmp_path):
@@ -129,7 +147,7 @@ def test_additions_upgrade_preserves_version_four_evidence_and_seed(tmp_path):
         with psycopg.connect(url) as conn:
             assert conn.execute(
                 "SELECT count(*) FROM schema_migrations"
-            ).fetchone() == (8,)
+            ).fetchone() == (9,)
             assert conn.execute(
                 "SELECT count(*) FROM requirements WHERE checklist_template_id IS NULL OR initial_status IS NOT NULL OR initial_scheduled_date IS NOT NULL OR initial_deadline IS NOT NULL"
             ).fetchone() == (0,)

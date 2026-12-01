@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.comment_text import OptionalComment
 from app.models import RecordId
 
 
@@ -16,6 +17,7 @@ class ChecklistEditRequest(BaseModel):
     status: str
     scheduled_date: date | None
     deadline: date | None
+    comment: OptionalComment = None
 
     @field_validator("status")
     @classmethod
@@ -41,6 +43,7 @@ class ChecklistEdit(BaseModel):
     applied_deadline: date | None
     reviewer_role: Literal["manager"]
     created_at: datetime
+    comment: OptionalComment = None
 
 
 class RequirementEditOptions(BaseModel):

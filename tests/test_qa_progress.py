@@ -135,7 +135,7 @@ def test_history_keeps_review_state_actual_event_time_and_provider_scope(
             review = await (
                 await conn.execute(
                     """INSERT INTO review_decisions(suggestion_id,outcome,previous_status,reviewer_role,reviewed_at)
-                VALUES (%s,'rejected','Outstanding','manager','2026-11-30T18:00:00Z') RETURNING id,reviewed_at""",
+                    VALUES (%s,'rejected','Outstanding','manager',now()+interval '1 day') RETURNING id,reviewed_at""",
                     (suggestion["id"],),
                 )
             ).fetchone()

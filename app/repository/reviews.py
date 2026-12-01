@@ -57,7 +57,7 @@ class ReviewRepository:
                 )
             decision = await (
                 await conn.execute(
-                    "INSERT INTO review_decisions(suggestion_id,outcome,previous_status,previous_scheduled_date,applied_status,applied_scheduled_date,reviewer_role) VALUES (%s,%s,%s,%s,%s,%s,'manager') RETURNING *",
+                    "INSERT INTO review_decisions(suggestion_id,outcome,previous_status,previous_scheduled_date,applied_status,applied_scheduled_date,comment,reviewer_role) VALUES (%s,%s,%s,%s,%s,%s,%s,'manager') RETURNING *",
                     (
                         suggestion_id,
                         change.outcome,
@@ -65,6 +65,7 @@ class ReviewRepository:
                         requirement.scheduled_date,
                         change.applied_status,
                         change.applied_scheduled_date,
+                        request.comment,
                     ),
                 )
             ).fetchone()

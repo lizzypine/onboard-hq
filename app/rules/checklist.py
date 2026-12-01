@@ -56,6 +56,7 @@ def require_same_edit(
         status=existing.applied_status,
         scheduled_date=existing.applied_scheduled_date,
         deadline=existing.applied_deadline,
+        comment=existing.comment,
     )
     if (
         existing.provider_id != provider_id
