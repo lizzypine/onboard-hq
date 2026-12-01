@@ -6,7 +6,7 @@ This document records the reviewed PostgreSQL data model for the synthetic
 provider-onboarding prototype. It is a design reference, not an implementation
 plan or executable SQL. Keep `docs/proposal.md` unchanged.
 
-The implemented relational model contains **thirty-three application tables**, described
+The implemented relational model contains **thirty-four application tables**, described
 by [the generated schema](../db/schema.sql) and
 [the migration definitions](../db/migrations/). The first three migrations describe
 the former eight-table UUID/JSON schema; the fourth performs the coordinated
@@ -15,7 +15,10 @@ warnings. The fifth adds provider-only checklist rows and immutable initial
 values for creation recovery, retaining twelve onboarding tables. The sixth adds ten
 licensing knowledge tables for the source foundation. The seventh adds six
 tables for retained questions and citations. The eighth adds five relations for
-unified question plans and captured onboarding evidence. Migrations are not applied
+unified question plans and captured onboarding evidence. The ninth adds standalone
+requirement comments and optional comments on saved edits and decisions. These
+definitions are implemented in migrations and the generated snapshot; availability
+in an application database depends on explicitly applying migrations. Migrations are not applied
 automatically; follow [the cutover runbook](database-cutover.md) for an existing
 database and obtain explicit authorization before changing Neon.
 
@@ -110,6 +113,7 @@ erDiagram
     requirements ||--o{ suggestions : proposes_changes_to
     suggestions ||--o| review_decisions : receives
     requirements ||--o{ checklist_edits : has_manual_history
+    requirements ||--o{ requirement_comments : has_reported_comments
 ```
 
 ## Column-level model
@@ -373,6 +377,7 @@ One row stores the terminal Manager decision on one suggestion.
 | `applied_scheduled_date` | `date` | No | NULL can represent a cleared/absent date |
 | `reviewer_role` | `text` | Yes | Check equals manager |
 | `reviewed_at` | `timestamptz` | Yes | Current transaction time |
+| `comment` | `text` | No | Optional bounded administrative comment |
 
 Check outcomes against `approved`, `corrected`, and `rejected`. Rejection requires
 both applied columns to be NULL and changes no checklist values. Approval or
@@ -403,6 +408,7 @@ One row stores the before-and-after evidence for one direct Manager checklist sa
 | `applied_deadline` | `date` | No | Applied value, including NULL |
 | `reviewer_role` | `text` | Yes | Check equals manager |
 | `created_at` | `timestamptz` | Yes | Actual event time |
+| `comment` | `text` | No | Optional bounded administrative comment |
 
 A check requires at least one status/date/deadline value to differ, treating NULL
 as a meaningful value. There is no copied requirement-name column. Names resolve
@@ -412,6 +418,52 @@ Save the checklist change and history entry atomically. Lock the requirement and
 reject stale versions. An identical operation retry returns its saved result
 without reapplying progress; conflicting reused identities fail. Ordinary history
 updates/deletes are prohibited, with the provider-deletion exception below.
+
+## Requirement activity comments
+
+The approved [comments design](superpowers/specs/2026-11-30-requirement-comments-design.md)
+is implemented by `20261130000100_requirement_comments.sql` and represented in
+`db/schema.sql`. It adds a thirteenth onboarding relation, plus nullable comment
+columns on `checklist_edits` and `review_decisions`; existing events retain NULL.
+The target and the local migration definition agree. This does not assert that
+the migration has been applied to Neon; changing Neon needs separate authorization.
+
+One row stores one immutable reported comment on one provider requirement.
+
+| `requirement_comments` column | PostgreSQL type | Required | Constraint |
+| --- | --- | --- | --- |
+| `id` | `integer` | Yes | Identity primary key |
+| `operation_id` | `uuid` | Yes | Unique standalone-comment retry identity |
+| `provider_id` | `integer` | Yes | Part of composite ownership key |
+| `requirement_id` | `integer` | Yes | FK with provider to `requirements(id, provider_id)`, ON DELETE CASCADE |
+| `comment` | `text` | Yes | Trimmed, nonblank, 1–2,000 characters |
+| `author_role` | `text` | Yes | Checked `proposer` or `manager`, simulated attribution only |
+| `created_at` | `timestamptz` | Yes | Actual event time, `clock_timestamp()` |
+
+Both simulated roles can append standalone comments to an active provider's
+existing requirement. The provider lock serializes comments with Archive/Restore.
+These saves never update checklist values or increment requirement versions, so
+they cannot change completion/overdue counts or invalidate pending suggestions.
+Real edits and suggestion decisions remain Manager-only. Comments attached to
+those operations commit with their immutable audit record; checklist edits still
+require a real status/date/deadline change. Comment-only editing uses the
+standalone operation rather than creating an artificial checklist edit.
+
+Use the same text limits for attached comments, with whitespace-only optional
+input normalized to NULL. Retain immutable text rather than updating old notes.
+Standalone retries lock the UUID and compare provider, requirement, normalized
+comment, and simulated role; identical retries return one saved event and
+conflicting reuse fails. Direct-edit retry comparisons include comment text.
+Terminal reviews are reconciled from saved decisions after uncertain responses;
+their original comment cannot be replaced by replaying the review.
+
+Index `requirement_id` and `(provider_id, created_at, id)`; the unique operation
+index supports read-only recovery. Ordinary updates/deletes are prohibited, with
+the existing provider-deletion cascade exception. The history combines comments,
+edits, and decisions by actual event time and exact provider/requirement identity.
+Comments remain reported text outside Ask AI evidence, inferred assignments, and
+the licensing corpus; explicit SQL projections also exclude attached comments
+from existing captured progress evidence.
 
 ## Foreign keys, cardinality, and deletion policy
 
@@ -439,6 +491,7 @@ non-NULL template ID; direct provider/definition relationships protect every row
 | `suggestions.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many | CASCADE |
 | `review_decisions.suggestion_id` | `suggestions.id` | One to zero or one | CASCADE |
 | `checklist_edits.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many | CASCADE |
+| `requirement_comments.(requirement_id, provider_id)` | `requirements.(id, provider_id)` | One to many | CASCADE |
 
 Every "many" can be zero. Normal application creation still requires a configured,
 nonempty template and initializes its full provider checklist in one transaction.

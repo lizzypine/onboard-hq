@@ -24,6 +24,11 @@
 .history-entry { border: 1px solid #d6e1e7; border-radius: 8px; padding: 18px; margin: 0 0 18px; }
 .history-entry h3, .history-entry h4, .history-entry h5 { margin: 0 0 10px; }
 .history-entry blockquote { margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.requirement-comment-trigger { display: block; margin-top: 8px; font-size: 0.9rem; }
+.history-comment-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+#history-comment-editor textarea, .checklist-comment textarea, .review-comment textarea { width: 100%; box-sizing: border-box; }
+#history-comment-editor fieldset { min-width: 0; margin: 12px 0 18px; }
+#history-comment-status:empty { display: none; }
 #history-status:empty { display: none; }
 #history-edit-status:empty, .history-edit-actions:not(:has(button:not([hidden]))) { display: none; }
 .history-edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }

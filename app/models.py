@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.comment_text import OptionalComment
+
 
 class Requirement(BaseModel):
     name: str
@@ -119,6 +121,7 @@ class ReviewDecision(BaseModel):
     applied_scheduled_date: date | None
     reviewer_role: Literal["manager"]
     reviewed_at: datetime
+    comment: OptionalComment = None
 
 
 class SavedSuggestion(SuggestedChange):
@@ -158,6 +161,7 @@ class ReviewRequest(BaseModel):
     date_action: Literal["preserve", "set", "clear"] = "preserve"
     corrected_date: date | None = None
     date_confirmed: StrictBool = False
+    comment: OptionalComment = None
 
     @model_validator(mode="after")
     def validate_combination(self) -> Self:

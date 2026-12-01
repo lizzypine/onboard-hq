@@ -1,14 +1,16 @@
 "use strict";
 
-import {renderReviewControls} from "./review.js?v=4";
+import {renderReviewControls} from "./review.js?v=5";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=10";
-import {setupRequirementHistory} from "./requirement-history.js?v=2";
-import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js";
+import {setupChecklist} from "./checklist.js?v=11";
+import {setupRequirementHistory} from "./requirement-history.js?v=3";
+import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=2";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
 import {setupAskAI} from "./ask-ai.js";
 import {setupKnowledgeManager} from "./knowledge-manager.js";
+import {setupComments} from "./comments.js";
+import {setupSavedReviews} from "./saved-reviews.js";
 
 setupDateHelp();
 
@@ -20,11 +22,13 @@ const updateText = document.getElementById("update-text");
 const status = document.getElementById("request-status");
 const pendingDetails = new Map();
 let pendingCards = new Map();
-const state = {provider: null, monitoring: null, history: [], edits: [], checklistOptions: [], busy: false, generation: 0, pending: null, preferredProviderId: null};
+const state = {provider: null, monitoring: null, history: [], edits: [], comments: [], checklistOptions: [], busy: false, generation: 0, pending: null, preferredProviderId: null};
 let creation = null;
 let checklist = null;
 let lifecycle = null;
 let requirementHistory = null;
+let comments = null;
+let savedReviews = null;
 
 function text(parent, tag, value) {
   const element = document.createElement(tag);
@@ -63,6 +67,8 @@ function setBusy(value) {
   lifecycle?.setBusy(value);
   askAI.setBusy(value);
   requirementHistory?.setBusy(value);
+  comments?.setBusy(value);
+  savedReviews?.setBusy(value);
 }
 
 function renderMonitoring() {
@@ -88,26 +94,6 @@ function option(select, value, label) {
   const item = text(select, "option", label);
   item.value = value;
   return item;
-}
-
-async function decide(suggestion, body) {
-  if (state.busy || state.provider?.archived_at) return;
-  setBusy(true);
-  let saved = false;
-  try {
-    await api("/suggestions/" + suggestion.id + "/review", {
-      method: "POST", headers: {"Content-Type": "application/json", "X-Demo-Role": roleSelect.value},
-      body: JSON.stringify(body)
-    });
-    saved = true;
-    await loadState();
-    status.textContent = "Manager decision saved. The checklist and history are up to date.";
-  } catch (error) {
-    status.textContent = saved ? "Decision saved, but the view could not refresh. Refresh data before continuing." : error.message;
-    if (error.status === 409) {
-      try { await loadState(); } catch { /* Keep the conflict visible; never invent current data. */ }
-    }
-  } finally { setBusy(false); }
 }
 
 function renderPendingSuggestion(suggestion, update, previous) {
@@ -139,8 +125,8 @@ function renderPendingSuggestion(suggestion, update, previous) {
   renderSuggestionEvidence(card, suggestion);
   if (roleSelect.value === "manager") {
     renderReviewControls(card, suggestion, current,
-      {busy: state.busy || Boolean(state.provider.archived_at), onDecide: decide,
-        statusChoices: choices});
+      {busy: state.busy || Boolean(state.provider.archived_at), onDecide: (item, body) => savedReviews.decide(item, body),
+        statusChoices: choices, commentDraft: previous?.card.querySelector(".review-comment textarea")?.value || ""});
   } else text(card, "p", "Awaiting manager review.");
   pendingCards.set(suggestion.id, {fingerprint, card});
 }
@@ -164,18 +150,21 @@ function renderPendingReviews() {
 async function loadState() {
   const id = providerSelect.value;
   const generation = ++state.generation;
-  const [dashboard, history, edits] = await Promise.all([api("/providers/" + id + "/dashboard"), api("/providers/" + id + "/updates"), api("/providers/" + id + "/checklist-edits")]);
+  const [dashboard, history, edits, commentEvents] = await Promise.all([api("/providers/" + id + "/dashboard"), api("/providers/" + id + "/updates"), api("/providers/" + id + "/checklist-edits"), api("/providers/" + id + "/comments")]);
   if (generation !== state.generation || providerSelect.value !== id) return;
   state.provider = dashboard.provider;
   state.monitoring = dashboard.monitoring;
   state.history = history;
   state.edits = edits;
+  state.comments = commentEvents;
   state.checklistOptions = dashboard.checklist_options;
   askAI.syncProvider(state.provider);
   renderPendingReviews();
   renderChecklist();
-  requirementHistory?.render(state.provider, state.history, state.edits);
+  comments?.reconcile(state.comments);
+  requirementHistory?.render(state.provider, state.history, state.edits, state.comments);
   checklist?.onSnapshotLoaded(state.edits);
+  savedReviews?.reconcile(state.history);
 }
 
 function clearSnapshot() {
@@ -184,6 +173,7 @@ function clearSnapshot() {
   state.monitoring = null;
   state.history = [];
   state.edits = [];
+  state.comments = [];
   state.checklistOptions = [];
   askAI.syncProvider(null);
   renderPendingReviews();
@@ -250,6 +240,14 @@ const getProvider = () => state.provider;
 const getRole = () => roleSelect.value;
 const askAI = setupAskAI({api, getProvider, getRole});
 const knowledge = setupKnowledgeManager({api, getProvider, getRole});
+comments = setupComments({api, getProvider, getRole, setBusy, onSaved: loadState,
+  canCompose: () => !checklist?.hasEditor(),
+  onResolved: attempt => checklist?.resolveComment(attempt),
+  onEditorFeedback: (message, id) => checklist?.commentFeedback(message, id),
+  onStatus: message => { status.textContent = message; },
+  onChange: () => requirementHistory?.syncEditor()});
+savedReviews = setupSavedReviews({api, getProvider, getRole, getHistory: () => state.history,
+  setBusy, onSaved: loadState, onStatus: message => { status.textContent = message; }});
 
 function requirementDetails(requirement) {
   return pendingDetails.get(requirement.id);
@@ -262,10 +260,14 @@ requirementHistory = setupRequirementHistory({dialog: document.getElementById("h
   onRetry: () => checklist.retrySave(), onRefresh: async () => {
     setBusy(true);
     try { await loadState(); } finally { setBusy(false); }
-  }});
+  }, onComment: id => comments.start(id),
+  onCommentView: (id, host) => comments.view(id, host),
+  onCommentRetry: () => comments.retry(), canSelect: (providerId, id) => comments.canSelect(providerId, id)});
 checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
   onEditorChange: () => requirementHistory.syncEditor(),
-  onHistory: (requirement, opener) => requirementHistory.open(requirement.id, opener),
+  onHistory: (requirement, opener, compose) => requirementHistory.open(requirement.id, opener, compose),
+  onCommentSave: (id, comment) => comments.save(id, comment), commentPending: () => comments.isPending(),
+  canOpenEditor: () => comments.allowEditor(),
   requirementDetails, onLegacyProvider: async provider => {
   document.getElementById("provider-state").value = provider.archived_at ? "archived" : "active";
   state.preferredProviderId = provider.id;
@@ -300,15 +302,41 @@ lifecycle = setupProviderLifecycle({api, roleSelect, setBusy, onChanged: async p
   providerSelect.replaceChildren();
   clearSnapshot();
 }});
+let previousRole = roleSelect.value;
+function hasUnsavedComments() {
+  return comments.hasDraft() || checklist.hasCommentDraft()
+    || [...document.querySelectorAll(".review-comment textarea")].some(input => input.value.trim());
+}
+document.addEventListener("click", event => {
+  if (event.target.closest("#add-provider,#archive-provider,#restore-provider,#refresh-data") && hasUnsavedComments()) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    status.textContent = "Save or cancel the comment before refreshing or changing the provider.";
+  }
+}, true);
 roleSelect.addEventListener("change", () => {
+  if (hasUnsavedComments()) {
+    roleSelect.value = previousRole;
+    status.textContent = "Save or cancel the comment before changing the simulated role.";
+    return;
+  }
+  previousRole = roleSelect.value;
   renderPendingReviews();
   creation.syncRole();
   checklist.syncRole();
   lifecycle.syncRole();
   knowledge.syncRole();
+  requirementHistory.syncEditor();
+  savedReviews.reconcile(state.history);
 });
 knowledge.syncRole();
 function changeProviderSelection() {
+  if (hasUnsavedComments()) {
+    providerSelect.value = state.provider.id;
+    document.getElementById("provider-state").value = state.provider.archived_at ? "archived" : "active";
+    status.textContent = "Save or cancel the comment before changing the selected provider.";
+    return;
+  }
   lifecycle.clearRecovery();
   state.preferredProviderId = null;
   updateText.value = "";

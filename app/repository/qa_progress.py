@@ -16,14 +16,14 @@ HISTORY_CHAR_LIMIT = 24000
 HISTORY = """
 SELECT 'update' AS kind,u.id,u.created_at AS at,
     to_jsonb(u) || jsonb_build_object('suggestions',COALESCE((
-        SELECT jsonb_agg(to_jsonb(s) || jsonb_build_object('decision',to_jsonb(d)) ORDER BY s.id)
+        SELECT jsonb_agg(to_jsonb(s) || jsonb_build_object('decision',to_jsonb(d)-'comment') ORDER BY s.id)
         FROM suggestions s LEFT JOIN review_decisions d ON d.suggestion_id=s.id
         WHERE s.update_id=u.id AND s.provider_id=u.provider_id
     ),'[]'::jsonb)) AS data
 FROM updates u WHERE u.provider_id=%(provider_id)s
 UNION ALL
 SELECT 'review',d.id,d.reviewed_at,
-    to_jsonb(d) || jsonb_build_object('requirement_id',s.requirement_id,
+    (to_jsonb(d)-'comment') || jsonb_build_object('requirement_id',s.requirement_id,
         'update_id',s.update_id,'original_text',u.original_text,
         'processing_state',u.processing_state,'supporting_text',s.supporting_text,
         'proposed_status',s.proposed_status,'proposed_date',s.proposed_date)
@@ -31,7 +31,7 @@ FROM review_decisions d JOIN suggestions s ON s.id=d.suggestion_id
 JOIN updates u ON u.id=s.update_id AND u.provider_id=s.provider_id
 WHERE s.provider_id=%(provider_id)s
 UNION ALL
-SELECT 'edit',e.id,e.created_at,to_jsonb(e)
+SELECT 'edit',e.id,e.created_at,to_jsonb(e)-'comment'
 FROM checklist_edits e WHERE e.provider_id=%(provider_id)s
 """
 

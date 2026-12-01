@@ -5,8 +5,13 @@ function savedTime(value) {
   return BigInt(Date.parse(value)) * 1000n + BigInt((fraction + "000000").slice(3, 6));
 }
 
-export function historyEvents(providerId, updates, edits, requirementId = null) {
+export function historyEvents(providerId, updates, edits, requirementId = null, comments = []) {
   const entries = [];
+  for (const record of comments) {
+    if (record.provider_id === providerId && (requirementId === null || record.requirement_id === requirementId)) {
+      entries.push({kind: "comment", id: record.id, at: record.created_at, record});
+    }
+  }
   for (const record of edits) {
     if (record.provider_id === providerId && (requirementId === null || record.requirement_id === requirementId)) {
       entries.push({kind: "edit", id: record.id, at: record.created_at, record});

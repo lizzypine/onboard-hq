@@ -149,6 +149,20 @@ $$;
 
 
 --
+-- Name: preserve_requirement_comment(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preserve_requirement_comment() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP='DELETE' AND NOT EXISTS (SELECT 1 FROM public.providers WHERE id=OLD.provider_id) THEN RETURN OLD; END IF;
+    RAISE EXCEPTION 'Requirement comments are immutable.';
+END;
+$$;
+
+
+--
 -- Name: preserve_requirement_owner(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -335,9 +349,11 @@ CREATE TABLE public.checklist_edits (
     applied_deadline date,
     reviewer_role text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    comment text,
     CONSTRAINT checklist_edits_applied_status_check CHECK ((btrim(applied_status) <> ''::text)),
     CONSTRAINT checklist_edits_check CHECK ((resulting_version = (expected_version + 1))),
     CONSTRAINT checklist_edits_check1 CHECK ((((previous_status IS DISTINCT FROM applied_status) OR (previous_scheduled_date IS DISTINCT FROM applied_scheduled_date)) OR (previous_deadline IS DISTINCT FROM applied_deadline))),
+    CONSTRAINT checklist_edits_comment_check CHECK (((comment IS NULL) OR ((comment !~ '^[[:space:]]|[[:space:]]$'::text) AND ((length(comment) >= 1) AND (length(comment) <= 2000)) AND (comment ~ '[^[:space:]]'::text)))),
     CONSTRAINT checklist_edits_expected_version_check CHECK ((expected_version >= 0)),
     CONSTRAINT checklist_edits_previous_status_check CHECK ((btrim(previous_status) <> ''::text)),
     CONSTRAINT checklist_edits_reviewer_role_check CHECK ((reviewer_role = 'manager'::text))
@@ -1091,6 +1107,44 @@ ALTER TABLE public.qa_runs ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: requirement_comments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.requirement_comments (
+    id integer NOT NULL,
+    operation_id uuid NOT NULL,
+    provider_id integer NOT NULL,
+    requirement_id integer NOT NULL,
+    comment text NOT NULL,
+    author_role text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT requirement_comments_author_role_check CHECK ((author_role = ANY (ARRAY['proposer'::text, 'manager'::text]))),
+    CONSTRAINT requirement_comments_comment_check CHECK (((comment !~ '^[[:space:]]|[[:space:]]$'::text) AND ((length(comment) >= 1) AND (length(comment) <= 2000)) AND (comment ~ '[^[:space:]]'::text)))
+);
+
+
+--
+-- Name: TABLE requirement_comments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.requirement_comments IS 'One row stores one immutable reported comment on one provider requirement.';
+
+
+--
+-- Name: requirement_comments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.requirement_comments ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.requirement_comments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: requirement_definitions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1198,8 +1252,10 @@ CREATE TABLE public.review_decisions (
     applied_scheduled_date date,
     reviewer_role text NOT NULL,
     reviewed_at timestamp with time zone DEFAULT now() NOT NULL,
+    comment text,
     CONSTRAINT review_decisions_applied_status_check CHECK (((applied_status IS NULL) OR (btrim(applied_status) <> ''::text))),
     CONSTRAINT review_decisions_check CHECK ((((outcome = 'rejected'::text) AND (applied_status IS NULL) AND (applied_scheduled_date IS NULL)) OR ((outcome <> 'rejected'::text) AND (applied_status IS NOT NULL)))),
+    CONSTRAINT review_decisions_comment_check CHECK (((comment IS NULL) OR ((comment !~ '^[[:space:]]|[[:space:]]$'::text) AND ((length(comment) >= 1) AND (length(comment) <= 2000)) AND (comment ~ '[^[:space:]]'::text)))),
     CONSTRAINT review_decisions_outcome_check CHECK ((outcome = ANY (ARRAY['approved'::text, 'corrected'::text, 'rejected'::text]))),
     CONSTRAINT review_decisions_previous_status_check CHECK ((btrim(previous_status) <> ''::text)),
     CONSTRAINT review_decisions_reviewer_role_check CHECK ((reviewer_role = 'manager'::text))
@@ -1765,6 +1821,22 @@ ALTER TABLE ONLY public.qa_runs
 
 
 --
+-- Name: requirement_comments requirement_comments_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_comments
+    ADD CONSTRAINT requirement_comments_operation_id_key UNIQUE (operation_id);
+
+
+--
+-- Name: requirement_comments requirement_comments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_comments
+    ADD CONSTRAINT requirement_comments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: requirement_definitions requirement_definitions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2188,6 +2260,20 @@ CREATE INDEX qa_runs_space ON public.qa_runs USING btree (embedding_space_id);
 
 
 --
+-- Name: requirement_comments_provider_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX requirement_comments_provider_created ON public.requirement_comments USING btree (provider_id, created_at, id);
+
+
+--
+-- Name: requirement_comments_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX requirement_comments_requirement ON public.requirement_comments USING btree (requirement_id);
+
+
+--
 -- Name: requirement_definitions_normalized_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2346,6 +2432,13 @@ CREATE TRIGGER preserve_definition_label BEFORE UPDATE ON public.requirement_def
 --
 
 CREATE TRIGGER preserve_provider_profile BEFORE INSERT OR UPDATE ON public.providers FOR EACH ROW EXECUTE FUNCTION public.preserve_provider_profile();
+
+
+--
+-- Name: requirement_comments preserve_requirement_comment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_requirement_comment BEFORE DELETE OR UPDATE ON public.requirement_comments FOR EACH ROW EXECUTE FUNCTION public.preserve_requirement_comment();
 
 
 --
@@ -2788,6 +2881,14 @@ ALTER TABLE ONLY public.qa_runs
 
 
 --
+-- Name: requirement_comments requirement_comments_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_comments
+    ADD CONSTRAINT requirement_comments_requirement_id_provider_id_fkey FOREIGN KEY (requirement_id, provider_id) REFERENCES public.requirements(id, provider_id) ON DELETE CASCADE;
+
+
+--
 -- Name: requirement_knowledge_links requirement_knowledge_links_provider_type_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2926,4 +3027,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261122000100'),
     ('20261122000200'),
     ('20261122000300'),
-    ('20261129000100');
+    ('20261129000100'),
+    ('20261130000100');

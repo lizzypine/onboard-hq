@@ -72,8 +72,8 @@ class ChecklistRepository:
                     """INSERT INTO checklist_edits
                 (operation_id,provider_id,requirement_id,expected_version,resulting_version,
                  previous_status,previous_scheduled_date,previous_deadline,applied_status,
-                 applied_scheduled_date,applied_deadline,reviewer_role)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'manager') RETURNING *""",
+                 applied_scheduled_date,applied_deadline,comment,reviewer_role)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'manager') RETURNING *""",
                     (
                         request.operation_id,
                         provider_id,
@@ -86,6 +86,7 @@ class ChecklistRepository:
                         request.status,
                         request.scheduled_date,
                         request.deadline,
+                        request.comment,
                     ),
                 )
             ).fetchone()

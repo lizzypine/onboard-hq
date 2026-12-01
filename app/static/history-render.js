@@ -37,6 +37,14 @@ export function renderHistoryEntry(parent, entry) {
   card.dataset.eventKind = entry.kind;
   card.dataset.eventId = entry.id;
   const record = entry.record;
+  if (entry.kind === "comment") {
+    card.setAttribute("aria-label", "Comment: " + record.requirement_name);
+    text(card, "h3", "Comment");
+    text(card, "h4", record.requirement_name);
+    text(card, "p", "Saved by simulated " + (record.author_role === "manager" ? "Manager" : "Non-manager") + ": " + new Date(entry.at).toLocaleString());
+    text(card, "blockquote", record.comment);
+    return;
+  }
   if (entry.kind === "edit") {
     card.setAttribute("aria-label", "Manager checklist edit: " + record.requirement_name);
     text(card, "h3", "Manager checklist edit");
@@ -45,6 +53,7 @@ export function renderHistoryEntry(parent, entry) {
     for (const [label, field] of [["Status", "status"], ["Expected completion date", "scheduled_date"], ["Deadline", "deadline"]]) {
       change(card, label, record["previous_" + field], record["applied_" + field]);
     }
+    if (record.comment) { text(card, "h4", "Comment"); text(card, "blockquote", record.comment); }
     return;
   }
   if (entry.kind === "update") {
@@ -58,6 +67,7 @@ export function renderHistoryEntry(parent, entry) {
   if (decision) {
     text(card, "h4", {approved: "Approved", corrected: "Approved with corrections", rejected: "Rejected"}[decision.outcome]);
     text(card, "p", "Reviewed by simulated Manager: " + new Date(decision.reviewed_at).toLocaleString());
+    if (decision.comment) { text(card, "h5", "Comment"); text(card, "blockquote", decision.comment); }
     if (decision.outcome === "rejected") {
       text(card, "p", "No checklist change was applied.");
       change(card, "Status", decision.previous_status, decision.previous_status);

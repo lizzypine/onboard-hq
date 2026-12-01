@@ -51,7 +51,7 @@ function compare(field, isDate = false) {
   }
 }
 
-export function renderReviewControls(card, suggestion, current, {busy, onDecide, statusChoices}) {
+export function renderReviewControls(card, suggestion, current, {busy, onDecide, statusChoices, commentDraft = ""}) {
   const fields = text(card, "fieldset", "", "review-fields");
   fields.disabled = busy;
   text(fields, "legend", "Manager decision");
@@ -86,6 +86,12 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
   }
   const stale = !current || current.version !== suggestion.requirement_version;
   if (stale) text(fields, "p", "The checklist changed after this proposal. Reanalyze before approving; you can still reject it.");
+  const commentLabel = text(fields, "label", "Comment (optional)", "review-comment");
+  const comment = document.createElement("textarea");
+  comment.rows = 3;
+  comment.placeholder = "Sent out to candidate";
+  comment.value = commentDraft;
+  commentLabel.append(comment);
   const actions = text(fields, "div", "", "actions");
   const approve = text(actions, "button", "Approve");
   const correct = text(actions, "button", "Approve with corrections");
@@ -101,9 +107,17 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
     compare(date, true);
     const edited = status.input.value !== suggestion.proposed_status || dateAction() !== "preserve";
     const confirmed = !confirmation || (confirmation.checked && date.input.value);
-    const invalid = stale || !status.input.value.trim() || !date.input.checkValidity() || !confirmed;
+    const invalidComment = [...comment.value.trim()].length > 2000;
+    comment.setCustomValidity(invalidComment ? "Use 2,000 characters or fewer." : "");
+    const invalid = stale || !status.input.value.trim() || !date.input.checkValidity() || !confirmed || invalidComment;
     approve.disabled = Boolean(invalid || edited);
     correct.disabled = Boolean(invalid || !edited);
+    reject.disabled = invalidComment;
+  }
+  comment.addEventListener("input", sync);
+  function withComment(body) {
+    const value = comment.value.trim();
+    return value ? {...body, comment: value} : body;
   }
   status.input.addEventListener("input", sync);
   status.input.addEventListener("change", sync);
@@ -112,15 +126,15 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
     sync();
   });
   if (confirmation) confirmation.addEventListener("change", sync);
-  approve.addEventListener("click", () => onDecide(suggestion, {action: "approve", date_confirmed: Boolean(confirmation?.checked)}));
+  approve.addEventListener("click", () => onDecide(suggestion, withComment({action: "approve", date_confirmed: Boolean(confirmation?.checked)})));
   correct.addEventListener("click", () => {
     const body = {action: "correct", date_confirmed: Boolean(confirmation?.checked)};
     if (status.input.value !== suggestion.proposed_status) body.corrected_status = status.input.value;
     const action = dateAction();
     if (action !== "preserve") body.date_action = action;
     if (action === "set") body.corrected_date = date.input.value;
-    onDecide(suggestion, body);
+    onDecide(suggestion, withComment(body));
   });
-  reject.addEventListener("click", () => onDecide(suggestion, {action: "reject"}));
+  reject.addEventListener("click", () => onDecide(suggestion, withComment({action: "reject"})));
   sync();
 }
