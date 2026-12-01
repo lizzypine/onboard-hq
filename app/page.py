@@ -45,11 +45,13 @@ PAGE = """<!doctype html>
     table { border-collapse: collapse; width: 100%; min-width: 540px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #dde5e9; }
     table[aria-label="Onboarding checklist"] { min-width: 760px; }
-    table[aria-label="Onboarding checklist"] thead { background: #205f79; color: white; }
+    table[aria-label="Onboarding checklist"] thead { background: #205B73; color: white; }
     .requirement-row td { border-bottom-color: #bdcfd9; vertical-align: top; }
-    .requirement-row.stripe-even { background: #edf4f8; }
-    .requirement-row.editing { box-shadow: inset 4px 0 #205f79; }
-    .editing-label { display: block; font-weight: 600; color: #205f79; }
+    .requirement-row.stripe-odd { background: #FFFFFF; }
+    .requirement-row.stripe-even { background: #F5F5F5; }
+    .requirement-row.editing { box-shadow: inset 4px 0 #205B73; }
+    .requirement-row.editing > td, .requirement-editor > td { background: #C5E0EF; }
+    .editing-label { display: block; font-weight: 600; color: #205B73; }
     .status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px;
       font-weight: 600; max-width: 240px; overflow-wrap: anywhere; }
     .status-badge:not(.status-unknown) { white-space: nowrap; }
@@ -58,7 +60,7 @@ PAGE = """<!doctype html>
     .status-attention { background: #fff0cc; color: #765000; }
     .status-unknown { background: #e9edf0; color: #354c5a; }
     .checklist-fields { min-width: 0; margin: 4px 0; padding: 14px;
-      border: 1px solid #9bb7c7; border-radius: 6px; background: #fff2cc; }
+      border: 1px solid #9bb7c7; border-radius: 6px; background: #C5E0EF; }
     .checklist-edit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .manual-change { background: #ffe29a; padding: 6px; }
     .manual-change-label { display: block; font-size: .85rem; margin-top: 6px; }
@@ -108,7 +110,7 @@ PAGE = """<!doctype html>
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=2">
-  <link rel="stylesheet" href="/static/history.css?v=4">
+  <link rel="stylesheet" href="/static/history.css?v=5">
   <script src="/static/onboarding.js?v=14" type="module"></script>
 </head>
 <body>

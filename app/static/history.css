@@ -4,8 +4,8 @@
 .requirement-history-trigger:hover:not(:disabled) { color: inherit; background: transparent; }
 .requirement-history-trigger:focus-visible { outline: 2px solid #237d9e; outline-offset: 4px; }
 .requirement-row.requirement-clickable { cursor: pointer; }
-.requirement-row.requirement-clickable:hover > td,
-.requirement-row.requirement-clickable:focus-within > td { background: #eaf3f8; }
+.requirement-row.requirement-clickable:not(.editing):hover > td,
+.requirement-row.requirement-clickable:not(.editing):focus-within > td { background: #DCECF5; }
 #history-dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
   padding: 0; margin: auto; border: 1px solid #cbd8df; border-radius: 12px;
   background: white; color: #18313f; box-shadow: 0 24px 90px #12374740; }
