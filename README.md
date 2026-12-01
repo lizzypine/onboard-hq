@@ -75,7 +75,10 @@ The role switch is simulated, not real sign-in or access control.
 
 Use **Ask AI** at the bottom right to ask about the selected provider's onboarding
 progress or licensing requirements. The adjacent **?** explains the feature on
-hover, keyboard focus, or tap. Answers cite saved checklist/history evidence and
+hover, keyboard focus, or tap. Current and historical AI results are labeled
+**AI-generated answer**. During a request, animated waiting feedback and elapsed
+seconds show that work is ongoing, without simulated percentages. The animation
+respects reduced-motion preferences. Answers cite saved checklist/history evidence and
 approved licensing sources. They do not save checklist changes. A person or team
 is mentioned only with explicit saved handoff evidence; submitting an update does
 not make its author responsible for a delay. Unreviewed reports and earlier
@@ -101,7 +104,7 @@ command passes the connection URL to `pg_dump` as a process argument. The commit
 using the same migrations and PostgreSQL 18 tools. Regenerate it there after schema
 changes; keep Neon credentials in the environment only.
 
-The onboarding slice has thirteen application tables, with integer resource IDs, whole-checklist
+The onboarding slice has fourteen application tables, with integer resource IDs, whole-checklist
 versions, normalized captured context/warnings, and immutable manual edit history.
 The UUID-to-integer change requires a coordinated maintenance-window cutover for an
 existing database; stop/drain the old application and verify a final backup before
@@ -266,6 +269,24 @@ Other unsaved checklist drafts retain their existing reset behavior.
 Analyzing an update preserves an open manual edit when that requirement's saved
 version has not changed, including incomplete date input. Review dropdown choices
 preserve the exact saved/proposed status wording when selected or approved.
+
+The **Original update** field accepts free text about any part of the selected
+candidate's onboarding status. The app proposes updates for review before saving
+progress. Confirmed submissions clear the input; failed or uncertain submissions
+and newer drafts remain available. Original wording stays in saved history.
+
+**Sent to candidate** is an in-progress status. A simulated Manager acts as the
+prototype's super user: choose **Make a new choice…** in a saved checklist or
+review status dropdown to add a name. **This requirement only** is limited to this
+candidate's selected requirement; **All status lists** includes current and future
+checklists and creation previews. New choices mean in progress. Creating a choice
+only selects it in the draft; save the checklist or review decision separately.
+Existing statuses cannot be renamed/deleted through this control.
+
+Choice names are single-line text up to 80 characters. Reserved/duplicate names
+show validation feedback. An interrupted save retains its UUID for explicit
+retry; reload checks its receipt without automatically writing again. The
+status-choice migration needs separate authorization before applying it to Neon.
 
 Each direct save updates the checklist and appends a **Manager checklist edit**
 history entry atomically, with before/after values and time. It makes no model call

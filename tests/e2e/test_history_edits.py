@@ -31,7 +31,15 @@ def test_history_edit_saves_three_fields_and_retains_history_after_reload(
     dialog, group = open_history_editor(page, app_server)
     status = group.get_by_role("combobox", name="Checklist status", exact=True)
     expect(status.get_by_role("option")).to_have_text(
-        ["Outstanding", "Pending", "Scheduled", "Incomplete", "Completed"]
+        [
+            "Outstanding",
+            "Pending",
+            "Scheduled",
+            "Incomplete",
+            "Sent to candidate",
+            "Completed",
+            "Make a new choice…",
+        ]
     )
     expect(group.get_by_role("button", name="Save changes")).to_be_disabled()
     status.select_option("Completed")

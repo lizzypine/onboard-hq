@@ -1,6 +1,6 @@
 "use strict";
 
-import {statusBadge, statusSelect} from "./statuses.js";
+import {statusBadge, statusSelect} from "./statuses.js?v=2";
 import {orderChecklist} from "./checklist-order.js";
 import {addDateHelp} from "./date-help.js?v=4";
 import {inspectLegacyAttempt, legacyAttemptKey, recoverLegacyAttempt} from "./checklist-recovery.js?v=2";
@@ -35,7 +35,7 @@ function monitoringLabel(indicator) {
 }
 
 export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvider, onHistory,
-  onCommentSave, commentPending = () => false, canOpenEditor = () => true,
+  onCommentSave, onNewStatusChoice, commentPending = () => false, canOpenEditor = () => true,
   onEditorChange = () => {}, requirementDetails = () => null}) {
   const body = document.getElementById("requirements");
   const notice = document.getElementById("checklist-status");
@@ -207,7 +207,9 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         text(heading, "label", label).htmlFor = "checklist-scheduled-date";
         addDateHelp(heading);
       }
-      const input = field === "status" ? statusSelect({label: "Checklist status", choices, value: draft[field]}) : document.createElement("input");
+      const input = field === "status" ? statusSelect({label: "Checklist status", choices, value: draft[field],
+        onCreate: onNewStatusChoice ? select => onNewStatusChoice({select, requirementId: requirement.id}) : undefined}) : document.createElement("input");
+      if (field === "status") input.dataset.requirementId = requirement.id;
       if (field !== "status") { input.type = "date"; input.value = draft[field] || ""; input.setAttribute("aria-label", label); }
       if (field === "scheduled_date") input.id = "checklist-scheduled-date";
       wrapper.append(input);

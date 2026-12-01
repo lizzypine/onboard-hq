@@ -1,7 +1,8 @@
 "use strict";
 
-import {outcomes, renderAnswer} from "./ask-ai-answer.js";
+import {outcomes, renderAnswer} from "./ask-ai-answer.js?v=2";
 import {setupAskHelp} from "./ask-help.js";
+import {setupAskWaiting} from "./ask-waiting.js";
 import {action, byId, dateOrUnknown, element, isUuid, readSavedIdentity, rememberIdentity} from "./knowledge-ui.js";
 
 const storageKey = "onboard-hq:pending-questions:v1";
@@ -25,6 +26,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   const check = byId("check-answer");
   const dismiss = byId("dismiss-question");
   const hideHelp = setupAskHelp();
+  const waiting = setupAskWaiting({region: answer, status});
 
   const pending = restoreQuestions();
   let selection = null;
@@ -45,6 +47,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   }
 
   function showStatus(value = "", {recover = false, abandon = false} = {}) {
+    waiting.stop();
     status.textContent = value;
     check.hidden = !recover;
     dismiss.hidden = !abandon;
@@ -52,6 +55,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   }
 
   async function showHistorical(context, entry) {
+    waiting.stop();
     answer.textContent = "Loading saved answer…";
     const opening = Symbol();
     context.opening = opening;
@@ -104,9 +108,8 @@ export function setupAskAI({api, getProvider, getRole}) {
     }
     pending.delete(attempt.provider_id);
     remember();
-    context.opening = null;
     showStatus();
-    renderAnswer(answer, saved, {api, getRole});
+    if (!context.opening) renderAnswer(answer, saved, {api, getRole});
     if (history.open) loadHistory(context);
   }
 
@@ -144,7 +147,8 @@ export function setupAskAI({api, getProvider, getRole}) {
     remember();
     context.opening = null;
     answer.replaceChildren();
-    showStatus("Asking…");
+    showStatus();
+    waiting.start(attempt);
     try {
       const saved = await api("/qa/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
       receive(context, attempt, saved);

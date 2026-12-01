@@ -67,7 +67,9 @@ from app.rules.providers import (
 )
 from app.rules.qa import QuestionConflict, QuestionScopeError
 from app.rules.review import ReviewConflict, ReviewForbidden, ReviewValidationError
+from app.rules.status_choices import StatusChoiceConflict, StatusChoiceForbidden
 from app.source_extraction import SourceError
+from app.status_choice_routes import router as status_choice_router
 
 
 @asynccontextmanager
@@ -286,6 +288,9 @@ def create_app() -> FastAPI:
     application.include_router(knowledge_router)
     application.include_router(qa_router)
     application.include_router(comment_router)
+    application.include_router(status_choice_router)
+    application.add_exception_handler(StatusChoiceConflict, review_conflict)
+    application.add_exception_handler(StatusChoiceForbidden, review_forbidden)
     application.add_exception_handler(CommentConflict, review_conflict)
     application.add_exception_handler(QuestionConflict, review_conflict)
     application.add_exception_handler(QuestionScopeError, review_invalid)

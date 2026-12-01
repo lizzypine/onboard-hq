@@ -9,6 +9,7 @@ from app.assistant_models import ProgressCapture, ProgressEvidence, QuestionPlan
 from app.models import StoredProvider
 from app.qa_models import ClaimDraft, SavedProgressCitation
 from app.repository.knowledge_reads import Conn, row
+from app.repository.status_choices import hydrate_status_choices
 from db.queries import fetch_provider
 
 HISTORY_LIMIT = 50
@@ -51,6 +52,10 @@ async def _fingerprint(conn: Conn, provider: StoredProvider) -> str:
     )
     profile = provider.model_dump(mode="json")
     profile["requirements"] = sorted(profile["requirements"], key=lambda r: r["id"])
+    # Preserve fingerprints written before custom vocabulary was captured.
+    for requirement in profile["requirements"]:
+        if requirement["status_choice_id"] is None:
+            del requirement["status_choice_id"]
     return hashlib.sha256(
         _serialized([profile, history["digest"]]).encode()
     ).hexdigest()
@@ -194,6 +199,7 @@ async def capture_progress(
     conn: Conn, run_id: int, provider: StoredProvider, as_of: date
 ) -> ProgressCapture:
     """Capture only under the provider lock held by the request-claim transaction."""
+    provider = await hydrate_status_choices(conn, provider)
     evidence = _profile_evidence(provider)
     history, truncated = await _supplied_history(conn, provider.id, len(evidence) + 1)
     evidence.extend(history)
@@ -203,7 +209,7 @@ async def capture_progress(
         """INSERT INTO qa_progress_snapshots(run_id,provider_id,creation_request_id,
             checklist_template_id,template_version,name,provider_type,proposed_start_date,
             archived_at,as_of,history_truncated,fingerprint)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING captured_at""",
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING captured_at,monitoring_rules_version""",
         (
             run_id,
             provider.id,
@@ -222,8 +228,8 @@ async def capture_progress(
     for requirement in provider.requirements:
         await conn.execute(
             """INSERT INTO qa_progress_requirements(run_id,requirement_id,provider_id,
-            checklist_template_id,requirement_definition_id,name,status,scheduled_date,deadline,version)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            checklist_template_id,requirement_definition_id,name,status,scheduled_date,deadline,version,status_choice_id)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 run_id,
                 requirement.id,
@@ -235,6 +241,7 @@ async def capture_progress(
                 requirement.scheduled_date,
                 requirement.deadline,
                 requirement.version,
+                requirement.status_choice_id,
             ),
         )
     for item in evidence:
@@ -267,6 +274,7 @@ async def capture_progress(
         evidence=evidence,
         history_truncated=truncated,
         fingerprint=fingerprint,
+        monitoring_rules_version=saved["monitoring_rules_version"],
     )
 
 
@@ -281,7 +289,7 @@ async def load_progress(conn: Conn, run_id: int, as_of: date) -> ProgressCapture
     requirements = await (
         await conn.execute(
             """SELECT requirement_id AS id,provider_id,checklist_template_id,requirement_definition_id,
-        name,status,scheduled_date,deadline,version FROM qa_progress_requirements
+        name,status,scheduled_date,deadline,version,status_choice_id FROM qa_progress_requirements
         WHERE run_id=%s ORDER BY name,requirement_id""",
             (run_id,),
         )
@@ -311,7 +319,9 @@ async def load_progress(conn: Conn, run_id: int, as_of: date) -> ProgressCapture
             (run_id,),
         )
     ).fetchall()
-    current = await fetch_provider(conn, provider.id)
+    current = await hydrate_status_choices(
+        conn, await fetch_provider(conn, provider.id)
+    )
     fingerprint = await _fingerprint(conn, current)
     return ProgressCapture(
         provider=provider,
@@ -320,7 +330,11 @@ async def load_progress(conn: Conn, run_id: int, as_of: date) -> ProgressCapture
         evidence=[ProgressEvidence(**item) for item in rows],
         history_truncated=captured["history_truncated"],
         fingerprint=captured["fingerprint"],
-        outdated=as_of != captured["as_of"] or fingerprint != captured["fingerprint"],
+        outdated=(
+            as_of != captured["as_of"]
+            or fingerprint != captured["fingerprint"]
+            or captured["monitoring_rules_version"] != "2"
+        ),
         monitoring_rules_version=captured["monitoring_rules_version"],
     )
 

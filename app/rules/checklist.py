@@ -1,5 +1,7 @@
 """Role, version, status and retry identity rules for explicit Manager edits."""
 
+from collections.abc import Sequence
+
 from app.checklist_models import ChecklistEdit, ChecklistEditRequest
 from app.models import DemoRole, StoredRequirement
 from app.rules.statuses import status_choices
@@ -23,7 +25,10 @@ def require_edit_manager(role: DemoRole) -> None:
 
 
 def require_edit(
-    current: StoredRequirement, provider_type: str, request: ChecklistEditRequest
+    current: StoredRequirement,
+    provider_type: str,
+    request: ChecklistEditRequest,
+    custom_choices: Sequence[str] = (),
 ) -> None:
     if current.version != request.expected_version:
         raise ChecklistEditConflict(
@@ -34,6 +39,7 @@ def require_edit(
         current.name,
         current.status,
         is_additional=current.checklist_template_id is None,
+        custom_choices=custom_choices,
     ):
         raise ChecklistEditInvalid("Choose a status available for this requirement.")
     if (current.status, current.scheduled_date, current.deadline) == (

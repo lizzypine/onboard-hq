@@ -1,16 +1,18 @@
 "use strict";
 
-import {renderReviewControls} from "./review.js?v=5";
+import {renderReviewControls} from "./review.js?v=6";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=11";
+import {setupChecklist} from "./checklist.js?v=12";
 import {setupRequirementHistory} from "./requirement-history.js?v=3";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=2";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
-import {setupAskAI} from "./ask-ai.js";
+import {setupAskAI} from "./ask-ai.js?v=2";
 import {setupKnowledgeManager} from "./knowledge-manager.js";
 import {setupComments} from "./comments.js";
 import {setupSavedReviews} from "./saved-reviews.js";
+import {setupStatusChoices} from "./status-choices.js";
+import {updateStatusChoices} from "./statuses.js?v=2";
 
 setupDateHelp();
 
@@ -29,6 +31,9 @@ let lifecycle = null;
 let requirementHistory = null;
 let comments = null;
 let savedReviews = null;
+let statusChoices = null;
+let lastConfirmedUpdate = null;
+let updateRevision = 0;
 
 function text(parent, tag, value) {
   const element = document.createElement(tag);
@@ -41,7 +46,9 @@ async function api(path, options = {}) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    const detail = typeof data.detail === "string" ? data.detail : data.detail?.message;
+    const detail = typeof data.detail === "string" ? data.detail
+      : Array.isArray(data.detail) ? data.detail.map(issue => issue.msg).filter(Boolean).join(" ")
+        : data.detail?.message;
     const message = detail || "The request could not be completed. Please try again.";
     const error = new Error(message);
     error.status = response.status;
@@ -105,10 +112,15 @@ function renderPendingSuggestion(suggestion, update, previous) {
     pendingDetails.set(suggestion.requirement_id, container);
   }
   const current = state.provider.requirements.find(r => r.id === suggestion.requirement_id);
-  const choices = state.checklistOptions.find(r => r.requirement_id === suggestion.requirement_id)?.statuses || [];
-  const fingerprint = JSON.stringify([state.provider.id, roleSelect.value, current, choices, suggestion,
+  const statusOptions = state.checklistOptions.find(r => r.requirement_id === suggestion.requirement_id);
+  const choices = statusOptions?.statuses || [];
+  const currentValues = current ? {...current} : null;
+  if (currentValues) delete currentValues.status_choice_id;
+  const fingerprint = JSON.stringify([state.provider.id, roleSelect.value, currentValues, suggestion,
     update.update_text, update.created_at, update.message, update.ambiguities]);
   if (previous?.fingerprint === fingerprint) {
+    const select = previous.card.querySelector('select[data-requirement-id]');
+    if (select) updateStatusChoices(select, choices, statusOptions?.status_aliases || {});
     container.append(previous.card);
     pendingCards.set(suggestion.id, previous);
     return;
@@ -126,7 +138,8 @@ function renderPendingSuggestion(suggestion, update, previous) {
   if (roleSelect.value === "manager") {
     renderReviewControls(card, suggestion, current,
       {busy: state.busy || Boolean(state.provider.archived_at), onDecide: (item, body) => savedReviews.decide(item, body),
-        statusChoices: choices, commentDraft: previous?.card.querySelector(".review-comment textarea")?.value || ""});
+        statusChoices: choices, commentDraft: previous?.card.querySelector(".review-comment textarea")?.value || "",
+        onNewStatusChoice: context => statusChoices.choose(context)});
   } else text(card, "p", "Awaiting manager review.");
   pendingCards.set(suggestion.id, {fingerprint, card});
 }
@@ -165,6 +178,7 @@ async function loadState() {
   requirementHistory?.render(state.provider, state.history, state.edits, state.comments);
   checklist?.onSnapshotLoaded(state.edits);
   savedReviews?.reconcile(state.history);
+  statusChoices?.syncContext();
 }
 
 function clearSnapshot() {
@@ -208,10 +222,22 @@ async function initialize(preferredId = state.preferredProviderId) {
   } finally { setBusy(false); }
 }
 
+function clearConfirmedUpdate() {
+  if (updateText.value === lastConfirmedUpdate) updateText.value = "";
+}
+
+function resetUpdateDraft() {
+  updateText.value = "";
+  lastConfirmedUpdate = null;
+  state.pending = null;
+}
+
 document.getElementById("update-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (state.busy || !state.provider || state.provider.archived_at) return;
   const bodyText = updateText.value;
+  const revision = updateRevision;
+  lastConfirmedUpdate = null;
   const key = JSON.stringify([state.provider.id, bodyText]);
   if (!state.pending || state.pending.key !== key) state.pending = {key, id: crypto.randomUUID()};
   setBusy(true);
@@ -220,8 +246,12 @@ document.getElementById("update-form").addEventListener("submit", async event =>
   try {
     const analyzed = await api("/updates/analyze", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({provider_id: state.provider.id, request_id: state.pending.id, update_text: bodyText})});
     saved = true;
-    await loadState();
     state.pending = null;
+    if (updateRevision === revision) {
+      lastConfirmedUpdate = bodyText;
+      clearConfirmedUpdate();
+    }
+    await loadState();
     const hasPending = state.history.some(update => update.id === analyzed.id && update.processing_state === "completed" && update.suggestions.some(s => !s.decision));
     status.textContent = hasPending
       ? "Update and suggestions saved. Review pending suggestions beneath their requirements in the Onboarding checklist."
@@ -231,11 +261,19 @@ document.getElementById("update-form").addEventListener("submit", async event =>
     if (!saved) {
       try { await loadState(); } catch { /* Preserve the last known view and the visible error. */ }
     }
-    status.textContent = saved ? "Update saved, but the view could not refresh. Refresh data or retry this submission." : error.message;
+    status.textContent = saved ? "Update saved, but the view could not refresh. Select Refresh data to load the saved update." : error.message;
   } finally { setBusy(false); }
 });
 
-updateText.addEventListener("input", () => { state.pending = null; });
+updateText.addEventListener("input", () => {
+  updateRevision += 1;
+  lastConfirmedUpdate = null;
+});
+document.addEventListener("input", event => {
+  if (event.target instanceof HTMLTextAreaElement && event.target.matches(
+    "#ask-question, #requirement-comment, .checklist-comment textarea, .review-comment textarea"
+  )) clearConfirmedUpdate();
+});
 const getProvider = () => state.provider;
 const getRole = () => roleSelect.value;
 const askAI = setupAskAI({api, getProvider, getRole});
@@ -248,6 +286,28 @@ comments = setupComments({api, getProvider, getRole, setBusy, onSaved: loadState
   onChange: () => requirementHistory?.syncEditor()});
 savedReviews = setupSavedReviews({api, getProvider, getRole, getHistory: () => state.history,
   setBusy, onSaved: loadState, onStatus: message => { status.textContent = message; }});
+statusChoices = setupStatusChoices({api, getProvider, getRole, onChoicesChanged: async () => {
+  const providerId = state.provider?.id;
+  if (!providerId) return [];
+  const dashboard = await api("/providers/" + providerId + "/dashboard");
+  if (state.provider?.id !== providerId) return [];
+  const versions = new Map(state.provider.requirements.map(item => [item.id, item.version]));
+  if (dashboard.provider.archived_at !== state.provider.archived_at
+      || dashboard.provider.requirements.some(item => versions.get(item.id) !== item.version)) {
+    await loadState();
+    return state.checklistOptions;
+  }
+  state.provider = dashboard.provider;
+  state.monitoring = dashboard.monitoring;
+  state.checklistOptions = dashboard.checklist_options;
+  renderChecklist();
+  for (const select of document.querySelectorAll("select[data-requirement-id]")) {
+    const options = state.checklistOptions.find(item => item.requirement_id === Number(select.dataset.requirementId));
+    updateStatusChoices(select, options?.statuses || [], options?.status_aliases || {});
+  }
+  requirementHistory.syncEditor();
+  return state.checklistOptions;
+}});
 
 function requirementDetails(requirement) {
   return pendingDetails.get(requirement.id);
@@ -267,6 +327,7 @@ checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
   onEditorChange: () => requirementHistory.syncEditor(),
   onHistory: (requirement, opener, compose) => requirementHistory.open(requirement.id, opener, compose),
   onCommentSave: (id, comment) => comments.save(id, comment), commentPending: () => comments.isPending(),
+  onNewStatusChoice: context => statusChoices.choose(context),
   canOpenEditor: () => comments.allowEditor(),
   requirementDetails, onLegacyProvider: async provider => {
   document.getElementById("provider-state").value = provider.archived_at ? "archived" : "active";
@@ -276,8 +337,7 @@ checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
 creation = setupProviderCreation({api, roleSelect, setBusy, onCreated: async (id, archived = false) => {
   document.getElementById("provider-state").value = archived ? "archived" : "active";
   state.preferredProviderId = id;
-  updateText.value = "";
-  state.pending = null;
+  resetUpdateDraft();
   if (!await initialize(id) || state.provider?.id !== id) throw new Error("Saved provider could not load.");
   providerSelect.focus();
 }});
@@ -285,8 +345,7 @@ lifecycle = setupProviderLifecycle({api, roleSelect, setBusy, onChanged: async p
   const archived = Boolean(provider.archived_at);
   document.getElementById("provider-state").value = archived ? "archived" : "active";
   state.preferredProviderId = provider.id;
-  updateText.value = "";
-  state.pending = null;
+  resetUpdateDraft();
   checklist.resetDraft();
   if (!await initialize(provider.id) || state.provider?.id !== provider.id
       || Boolean(state.provider.archived_at) !== archived) {
@@ -297,8 +356,7 @@ lifecycle = setupProviderLifecycle({api, roleSelect, setBusy, onChanged: async p
 }, onUnavailable: (id, archived) => {
   document.getElementById("provider-state").value = archived ? "archived" : "active";
   state.preferredProviderId = id;
-  updateText.value = "";
-  state.pending = null;
+  resetUpdateDraft();
   providerSelect.replaceChildren();
   clearSnapshot();
 }});
@@ -328,6 +386,7 @@ roleSelect.addEventListener("change", () => {
   knowledge.syncRole();
   requirementHistory.syncEditor();
   savedReviews.reconcile(state.history);
+  statusChoices.syncContext();
 });
 knowledge.syncRole();
 function changeProviderSelection() {
@@ -339,8 +398,7 @@ function changeProviderSelection() {
   }
   lifecycle.clearRecovery();
   state.preferredProviderId = null;
-  updateText.value = "";
-  state.pending = null;
+  resetUpdateDraft();
   initialize();
 }
 providerSelect.addEventListener("change", changeProviderSelection);

@@ -183,7 +183,9 @@ async def _progress_answer(
             "scope": plan.scope,
             "progress": progress.model_dump(mode="json"),
             "monitoring": monitor_provider(
-                progress.provider, as_of_date=progress.as_of
+                progress.provider,
+                as_of_date=progress.as_of,
+                monitoring_rules_version=progress.monitoring_rules_version,
             ).model_dump(mode="json"),
         }
         async with timeout(45):

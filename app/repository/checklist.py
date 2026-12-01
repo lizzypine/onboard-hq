@@ -4,6 +4,7 @@ from app.checklist_models import ChecklistEdit, ChecklistEditRequest
 from app.database import DatabasePool
 from app.models import StoredRequirement
 from app.repository import RecordNotFound, connection, lock_provider, lock_retry
+from app.repository.status_choices import applicable_choices
 from app.rules.checklist import require_edit, require_same_edit
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
@@ -57,7 +58,8 @@ class ChecklistRepository:
             if row is None:
                 raise RecordNotFound("Requirement not found for this provider.")
             current = StoredRequirement.model_validate(row)
-            require_edit(current, provider.provider_type, request)
+            choices = await applicable_choices(conn, provider_id, requirement_id)
+            require_edit(current, provider.provider_type, request, choices)
             await conn.execute(
                 "UPDATE requirements SET status=%s,scheduled_date=%s,deadline=%s,version=version+1 WHERE id=%s",
                 (

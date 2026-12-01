@@ -122,6 +122,7 @@ def test_exact_citation_retained_after_withdrawal_and_reload(
     dialog = open_ask(page, app_server)
     send(dialog, RENEWAL_QUESTION)
     expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("AI-generated answer", exact=True)).to_be_visible()
     dialog.get_by_text("[1] Internal licensing guide", exact=True).click()
     expect(dialog.locator("blockquote")).to_have_text(QUOTE)
     expect(dialog.get_by_text("Internal procedure")).to_be_visible()
@@ -155,6 +156,7 @@ def test_exact_citation_retained_after_withdrawal_and_reload(
     history.click()
     dialog.get_by_role("button", name=RENEWAL_QUESTION, exact=True).click()
     expect(dialog.get_by_text("Historical answer", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("AI-generated answer", exact=True)).to_be_visible()
     expect(dialog.get_by_text("Outdated guidance", exact=True)).to_be_visible()
     dialog.get_by_text("[1] Internal licensing guide", exact=True).click()
     expect(dialog.locator("blockquote")).to_have_text(QUOTE)
@@ -200,6 +202,8 @@ def test_answer_outcomes_and_untrusted_questions(
     send(dialog, question)
     expect(dialog.get_by_text(outcome, exact=True)).to_be_visible()
     expect(dialog.get_by_text(detail, exact=False).first).to_be_visible()
+    if outcome == "Service unavailable":
+        expect(dialog.get_by_text("AI-generated answer", exact=True)).to_have_count(0)
     assert dialog.locator("img").count() == 0
     assert page.evaluate("window.injected") is None
 
@@ -241,10 +245,14 @@ def test_close_reopen_reconciles_once_and_changed_input_gets_new_uuid(
         send(dialog, RENEWAL_QUESTION)
     assert completed.value.ok, completed.value.text()
     assert completed.value.json()["state"] == "completed"
-    expect(dialog.get_by_text("Asking…", exact=True)).to_be_visible()
+    expect(
+        dialog.get_by_text("Preparing an AI-generated answer…", exact=True)
+    ).to_be_visible()
     page.keyboard.press("Escape")
+    expect(page.locator("#ask-answer")).to_have_attribute("aria-busy", "false")
     page.get_by_role("button", name="Ask AI", exact=True).click()
     expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
+    expect(dialog.locator(".ask-spinner")).to_be_hidden()
     assert len(posted) == 1
     assert checked == [app_server.url + f"/qa/requests/{posted[0]['request_id']}"]
     deliver_response.evaluate("deliver => deliver()")
@@ -279,6 +287,7 @@ def test_provider_switch_during_answer_does_not_show_previous_provider(
 
     page.route("**/qa/ask", delay_response)
     dialog.get_by_role("button", name=ASK).click()
+    expect(dialog.locator(".ask-spinner")).to_be_visible()
     page.keyboard.press("Escape")
     provider.select_option(str(created["id"]))
     expect(trigger).to_be_enabled()
@@ -287,6 +296,8 @@ def test_provider_switch_during_answer_does_not_show_previous_provider(
         route.fulfill(response=response)
     expect(dialog.get_by_label("What would you like to know?")).to_have_value("")
     expect(dialog.get_by_text("Supported answer", exact=True)).to_have_count(0)
+    expect(dialog.locator(".ask-spinner")).to_be_hidden()
+    expect(dialog.locator("#ask-answer")).to_have_attribute("aria-busy", "false")
     dialog.get_by_text("Question history", exact=False).click()
     expect(dialog.get_by_text("No saved questions yet.")).to_be_visible()
     page.keyboard.press("Escape")
@@ -463,6 +474,9 @@ def test_processing_question_after_reload_can_stay_in_history_during_a_new_ask(
     with page.expect_response(request_url) as restored:
         page.get_by_role("button", name="Ask AI", exact=True).click()
     assert restored.value.json() == original
+    expect(dialog.get_by_role("status")).to_contain_text("still processing")
+    expect(check).to_be_visible()
+    expect(dialog.locator(".ask-spinner")).to_be_hidden()
 
     dialog.get_by_role("button", name="Start a new question").click(timeout=3000)
     expect(dialog.get_by_label("What would you like to know?")).to_be_focused()

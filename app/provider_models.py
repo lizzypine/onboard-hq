@@ -16,7 +16,7 @@ from pydantic import (
 
 from app.models import NonBlank, RecordId
 from app.rules.catalog import template_fingerprint as fingerprint
-from app.rules.statuses import GENERIC_ADDITIONAL_STATUSES, configured_status_catalog
+from app.rules.statuses import configured_status_catalog, status_choices
 
 
 def require_calendar_date(value: object) -> object:
@@ -58,6 +58,7 @@ class ProviderTypeTemplate(BaseModel):
     name: str
     requirements: list[str]
     template_fingerprint: str = ""
+    global_statuses: list[str] = Field(default_factory=list)
     additional_statuses: list[str] = Field(default_factory=list)
     configured_statuses: dict[str, list[str]] = Field(default_factory=dict)
 
@@ -69,6 +70,10 @@ class ProviderTypeTemplate(BaseModel):
             self.template_version,
             self.requirements,
         )
-        self.additional_statuses = list(GENERIC_ADDITIONAL_STATUSES)
-        self.configured_statuses = configured_status_catalog(self.name)
+        self.additional_statuses = status_choices(
+            self.name, "", is_additional=True, custom_choices=self.global_statuses
+        )
+        self.configured_statuses = configured_status_catalog(
+            self.name, self.global_statuses
+        )
         return self

@@ -15,6 +15,11 @@ from app.repository.provider_creation import (
     initialize_checklist,
     insert_provider,
 )
+from app.repository.status_choices import (
+    global_choices,
+    hydrate_status_choices,
+    provider_with_choices,
+)
 from app.rules.providers import (
     require_additions,
     require_reviewed_template,
@@ -24,7 +29,7 @@ from db.queries import fetch_provider
 
 
 async def latest_template(
-    conn: AsyncConnection[dict[str, Any]], type_id: int
+    conn: AsyncConnection[dict[str, Any]], type_id: int, *, use_status_catalog: bool
 ) -> ProviderTypeTemplate:
     kind = await (
         await conn.execute(
@@ -47,7 +52,10 @@ async def latest_template(
     row = await (
         await conn.execute(CATALOG_QUERY + " WHERE c.id=%s", (header["id"],))
     ).fetchone()
-    result = ProviderTypeTemplate.model_validate(row)
+    if row is None:
+        raise RecordNotFound("Checklist version not found.")
+    choices = await global_choices(conn) if use_status_catalog else []
+    result = ProviderTypeTemplate.model_validate({**row, "global_statuses": choices})
     require_templates(result.requirements)
     return result
 
@@ -73,8 +81,18 @@ class ProviderRepository:
             return [ProviderSummary.model_validate(row) for row in rows]
 
     async def get_provider(self, provider_id: int) -> StoredProvider:
+        provider, _, _ = await self.get_provider_status_options(provider_id)
+        return provider
+
+    async def get_provider_status_options(
+        self, provider_id: int
+    ) -> tuple[StoredProvider, dict[int, list[str]], dict[int, dict[str, str]]]:
         async with connection(self.pool) as conn:
-            return await fetch_provider(conn, provider_id)
+            await conn.execute(
+                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+            )
+            provider = await fetch_provider(conn, provider_id)
+            return await provider_with_choices(conn, provider)
 
     async def list_provider_types(self) -> list[ProviderTypeTemplate]:
         async with connection(self.pool) as conn:
@@ -87,7 +105,11 @@ class ProviderRepository:
                 ORDER BY t.name,t.id"""
                 )
             ).fetchall()
-            return [ProviderTypeTemplate.model_validate(row) for row in rows]
+            choices = await global_choices(conn)
+            return [
+                ProviderTypeTemplate.model_validate({**row, "global_statuses": choices})
+                for row in rows
+            ]
 
     async def create_from_template(
         self, request: CreateProviderRequest, *, initial_status: str
@@ -113,9 +135,17 @@ class ProviderRepository:
         async with connection(self.pool) as conn:
             await lock_retry(conn, request.creation_request_id)
             existing = await existing_creation(conn, request)
+            # The explicit seed still supports historical schemas before this catalog.
+            use_status_catalog = initial_values is None
             if existing is not None:
-                return existing
-            template = await latest_template(conn, request.provider_type_id)
+                return (
+                    await hydrate_status_choices(conn, existing)
+                    if use_status_catalog
+                    else existing
+                )
+            template = await latest_template(
+                conn, request.provider_type_id, use_status_catalog=use_status_catalog
+            )
             require_reviewed_template(request, template)
             require_additions(template, request.additional_requirements)
             values = (
@@ -135,4 +165,9 @@ class ProviderRepository:
             await initialize_additions(
                 conn, provider_id, template, request.additional_requirements
             )
-            return await fetch_provider(conn, provider_id)
+            saved = await fetch_provider(conn, provider_id)
+            return (
+                await hydrate_status_choices(conn, saved)
+                if use_status_catalog
+                else saved
+            )

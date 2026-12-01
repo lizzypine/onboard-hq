@@ -1,6 +1,6 @@
 "use strict";
 
-import {statusSelect} from "./statuses.js";
+import {statusSelect} from "./statuses.js?v=2";
 import {addDateHelp} from "./date-help.js?v=4";
 
 function text(parent, tag, value, className = "") {
@@ -11,12 +11,13 @@ function text(parent, tag, value, className = "") {
   return element;
 }
 
-function editableCell(row, name, type, saved, initial, proposed, field, choices = []) {
+function editableCell(row, name, type, saved, initial, proposed, field, choices = [], onCreate) {
   const cell = text(row, "td", "");
   cell.dataset.reviewField = field;
   const savedLabel = saved === null ? "Not available" : saved || "Not set";
   text(cell, "span", "Saved: " + savedLabel, "review-saved");
-  const input = type === "text" ? statusSelect({label: name, choices: [...choices, ...(saved === null ? [] : [saved]), proposed], value: initial}) : document.createElement("input");
+  const input = type === "text" ? statusSelect({label: name, choices: [...choices, ...(saved === null ? [] : [saved]), proposed], value: initial,
+    preserved: [...(saved === null ? [] : [saved]), proposed], onCreate}) : document.createElement("input");
   if (type !== "text") input.type = type;
   input.setAttribute("aria-label", name);
   input.value = initial;
@@ -51,7 +52,7 @@ function compare(field, isDate = false) {
   }
 }
 
-export function renderReviewControls(card, suggestion, current, {busy, onDecide, statusChoices, commentDraft = ""}) {
+export function renderReviewControls(card, suggestion, current, {busy, onDecide, onNewStatusChoice, statusChoices, commentDraft = ""}) {
   const fields = text(card, "fieldset", "", "review-fields");
   fields.disabled = busy;
   text(fields, "legend", "Manager decision");
@@ -70,7 +71,9 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
   const row = text(text(table, "tbody", ""), "tr", "");
   text(row, "td", suggestion.requirement);
   const status = editableCell(row, "Reviewed status", "text", current?.status ?? null,
-    suggestion.proposed_status, suggestion.proposed_status, "status", statusChoices);
+    suggestion.proposed_status, suggestion.proposed_status, "status", statusChoices,
+    onNewStatusChoice ? select => onNewStatusChoice({select, requirementId: suggestion.requirement_id}) : undefined);
+  status.input.dataset.requirementId = suggestion.requirement_id;
   const initialDate = suggestion.proposed_date || current?.scheduled_date || "";
   const date = editableCell(row, "Reviewed date", "date", current ? current.scheduled_date || "" : null,
     initialDate, suggestion.proposed_date || "", "date");

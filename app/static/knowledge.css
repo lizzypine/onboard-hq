@@ -113,6 +113,27 @@ body { padding-bottom: 90px; }
 .knowledge-status { color: #425d6b; }
 .knowledge-examples button { font-size: .84rem; padding: 5px 8px; text-align: left; }
 #ask-submit { width: 100%; margin-top: 2px; }
+.ask-feedback, .ask-answer-labels {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+#ask-status:empty { display: block; margin: 0; }
+.ask-answer-labels { margin-bottom: 8px; }
+.ask-spinner {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid #cbd5df;
+  border-top-color: #185f7b;
+  border-radius: 50%;
+  animation: ask-spin .85s linear infinite;
+}
+@keyframes ask-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ask-spinner { animation: none; }
+}
 .knowledge-answer, .knowledge-history {
   border-top: 1px solid #dce5ea;
   padding-top: 14px;

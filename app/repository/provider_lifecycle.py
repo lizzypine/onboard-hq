@@ -3,6 +3,7 @@
 from app.database import DatabasePool
 from app.models import StoredProvider
 from app.repository import connection, lock_provider
+from app.repository.status_choices import hydrate_status_choices
 from db.queries import fetch_provider
 
 
@@ -19,4 +20,6 @@ class ProviderLifecycleRepository:
                 WHERE id=%s""",
                 (archived, provider_id),
             )
-            return await fetch_provider(conn, provider_id)
+            return await hydrate_status_choices(
+                conn, await fetch_provider(conn, provider_id)
+            )

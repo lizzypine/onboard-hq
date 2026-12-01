@@ -100,6 +100,8 @@ def test_monitoring_approval_reversal_and_restart(page, app_server, seeded_provi
     drug_card(page).get_by_role("button", name="Approve", exact=True).click()
     expect(indicator(page)).to_have_text("Finished")
     counts(page, 3, 2)
+    expect(page.get_by_label("Original update")).to_have_value("")
+    page.get_by_label("Original update").fill("Drug screening completed.")
     page.get_by_role("button", name="Analyze update", exact=True).click()
     newest = drug_card(page).first
     newest.get_by_label("Reviewed status").select_option("Incomplete")

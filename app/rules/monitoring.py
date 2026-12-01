@@ -1,6 +1,7 @@
 """Pure synthetic completion and deadline rules; no clock or I/O."""
 
 from datetime import date
+from typing import Literal
 
 from app.models import StoredProvider
 from app.monitoring_models import (
@@ -23,7 +24,10 @@ def classify_deadline(deadline: date | None, as_of_date: date) -> DeadlineState:
 
 
 def monitor_provider(
-    provider: StoredProvider, *, as_of_date: date
+    provider: StoredProvider,
+    *,
+    as_of_date: date,
+    monitoring_rules_version: Literal["1", "2"] = "2",
 ) -> ProviderMonitoring:
     rows = [
         RequirementMonitoring(
@@ -33,6 +37,8 @@ def monitor_provider(
                 requirement.name,
                 requirement.status,
                 is_additional=requirement.checklist_template_id is None,
+                status_choice_id=requirement.status_choice_id,
+                monitoring_rules_version=monitoring_rules_version,
             ),
             deadline_state=classify_deadline(requirement.deadline, as_of_date),
         )

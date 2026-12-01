@@ -66,16 +66,39 @@ def test_direct_edit_requires_explicit_nullable_dates(missing):
 @pytest.mark.parametrize(
     "name,expected",
     [
-        ("Offer letter", ["Outstanding", "Pending", "Incomplete", "Signed"]),
-        ("Hawaii dental license", ["Outstanding", "Pending", "Incomplete", "Received"]),
-        ("State NED license", ["Outstanding", "Pending", "Incomplete", "Received"]),
+        (
+            "Offer letter",
+            ["Outstanding", "Pending", "Incomplete", "Sent to candidate", "Signed"],
+        ),
+        (
+            "Hawaii dental license",
+            ["Outstanding", "Pending", "Incomplete", "Sent to candidate", "Received"],
+        ),
+        (
+            "State NED license",
+            ["Outstanding", "Pending", "Incomplete", "Sent to candidate", "Received"],
+        ),
         (
             "Drug screening",
-            ["Outstanding", "Pending", "Scheduled", "Incomplete", "Completed"],
+            [
+                "Outstanding",
+                "Pending",
+                "Scheduled",
+                "Incomplete",
+                "Sent to candidate",
+                "Completed",
+            ],
         ),
         (
             "Insurance credentialing",
-            ["Outstanding", "Pending", "Submitted", "Incomplete", "Approved"],
+            [
+                "Outstanding",
+                "Pending",
+                "Submitted",
+                "Incomplete",
+                "Sent to candidate",
+                "Approved",
+            ],
         ),
     ],
 )
@@ -86,9 +109,14 @@ def test_requirement_specific_status_choices(name, expected):
 def test_status_choices_preserve_evidence_without_inventing_other_type_rules():
     assert status_choices(
         "Other", "Drug screening", " Custom ", "Outstanding", " Custom "
-    ) == ["Outstanding", " Custom "]
-    assert status_choices("Dentist", "Unknown", "Signed") == ["Outstanding", "Signed"]
+    ) == ["Outstanding", "Sent to candidate", " Custom "]
+    assert status_choices("Dentist", "Unknown", "Signed") == [
+        "Outstanding",
+        "Sent to candidate",
+        "Signed",
+    ]
     assert classify_completion("Other", "Offer letter", "Signed") == "needs_review"
+    assert status_tone("Other", "Offer letter", " sent to CANDIDATE ") == "progress"
 
 
 @pytest.mark.parametrize(
@@ -96,6 +124,7 @@ def test_status_choices_preserve_evidence_without_inventing_other_type_rules():
     [
         ("Offer letter", " sIgNeD ", "finished", "finished"),
         ("Drug screening", "Scheduled", "progress", "outstanding"),
+        ("Offer letter", "Sent to candidate", "progress", "outstanding"),
         ("Insurance credentialing", "Submitted", "progress", "outstanding"),
         ("Drug screening", "Incomplete", "attention", "outstanding"),
         ("Drug screening", "Outstanding", "attention", "outstanding"),
@@ -146,6 +175,7 @@ def test_normalized_catalog_labels_keep_their_known_status_rules(
         "Pending",
         "Scheduled",
         "Incomplete",
+        "Sent to candidate",
         "Completed",
     ]
     assert (

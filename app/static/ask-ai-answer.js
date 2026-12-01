@@ -96,7 +96,12 @@ function renderCitation(parent, citation, number, options) {
 
 export function renderAnswer(parent, answer, options, historical = false) {
   parent.replaceChildren();
-  if (historical) element(parent, "p", "Historical answer", "knowledge-badge");
+  const generated = (answer.generation_model || answer.evidence_scope) && answer.outcome !== "service_unavailable";
+  if (historical || generated) {
+    const labels = element(parent, "div", "", "ask-answer-labels");
+    if (generated) element(labels, "p", "AI-generated answer", "knowledge-badge");
+    if (historical) element(labels, "p", "Historical answer", "knowledge-badge");
+  }
   if (answer.progress_outdated) {
     const warning = element(parent, "div", "", "knowledge-warning");
     element(warning, "strong", "Earlier onboarding snapshot");

@@ -163,14 +163,20 @@ def test_lost_analysis_response_reuses_request_without_creating_second_update(
         route.fetch()
         route.abort("failed")
 
-    page.route("**/updates/analyze", lose_response)
-    propose(page, app_server)
+    original = "  Drug screening completed.  "
+    page.route("**/updates/analyze", lose_response, times=1)
+    with page.expect_request("**/updates/analyze") as first:
+        propose(page, app_server, original)
     expect(drug_card(page)).to_be_visible()
-    page.unroute("**/updates/analyze", lose_response)
-    page.get_by_role("button", name="Analyze update", exact=True).click()
+    field = page.get_by_label("Original update")
+    expect(field).to_have_value(original)
+    with page.expect_request("**/updates/analyze") as retry:
+        page.get_by_role("button", name="Analyze update", exact=True).click()
+    assert retry.value.post_data_json == first.value.post_data_json
     expect(page.locator("#request-status")).to_contain_text(
         "Update and suggestions saved"
     )
+    expect(field).to_have_value("")
     history = page.request.get(
         app_server.url + f"/providers/{seeded_provider.id}/updates"
     ).json()
@@ -178,7 +184,7 @@ def test_lost_analysis_response_reuses_request_without_creating_second_update(
 
 
 @pytest.mark.parametrize("endpoint", ["updates", "dashboard"])
-def test_saved_analysis_with_failed_refresh_reuses_request_on_retry(
+def test_saved_analysis_with_failed_refresh_loads_saved_evidence_on_refresh(
     page, app_server, seeded_provider, endpoint
 ):
     page.goto(app_server.url)
@@ -189,22 +195,20 @@ def test_saved_analysis_with_failed_refresh_reuses_request_on_retry(
 
     pattern = "**/providers/*/" + endpoint
     page.route(pattern, fail_refresh)
-    page.get_by_label("Original update").fill("Drug screening completed.")
-    analyze = page.get_by_role("button", name="Analyze update", exact=True)
-    analyze.click()
-    expect(page.locator("#request-status")).not_to_have_text("Analyzing update…")
-    expect(analyze).to_be_enabled()
-    saved_status = page.locator("#request-status").inner_text()
-    page.unroute(pattern, fail_refresh)
-    analyze.click()
+    field = page.get_by_label("Original update")
+    field.fill("Drug screening completed.")
+    page.get_by_role("button", name="Analyze update", exact=True).click()
     expect(page.locator("#request-status")).to_contain_text(
-        "Update and suggestions saved"
+        "Update saved, but the view could not refresh"
     )
+    expect(field).to_have_value("")
+    page.unroute(pattern, fail_refresh)
+    page.get_by_role("button", name="Refresh data", exact=True).click()
+    expect(drug_card(page)).to_contain_text("Drug screening completed.")
     history = page.request.get(
         app_server.url + f"/providers/{seeded_provider.id}/updates"
     ).json()
     assert len(history) == 1
-    assert "Update saved, but the view could not refresh" in saved_status
 
 
 def test_stale_manager_view_refreshes_after_conflict_and_can_reject_old_proposal(
@@ -212,6 +216,7 @@ def test_stale_manager_view_refreshes_after_conflict_and_can_reject_old_proposal
 ):
     propose(page, app_server)
     expect(drug_card(page)).to_be_visible()
+    page.get_by_label("Original update").fill("Drug screening completed.")
     page.get_by_role("button", name="Analyze update", exact=True).click()
     expect(
         page.get_by_role("article", name="Drug screening", exact=True)

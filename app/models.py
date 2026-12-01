@@ -57,6 +57,7 @@ RecordId = Annotated[int, Field(strict=True, gt=0)]
 
 class StoredRequirement(Requirement):
     id: RecordId
+    status_choice_id: RecordId | None = None
     provider_id: RecordId
     checklist_template_id: RecordId | None
     requirement_definition_id: RecordId

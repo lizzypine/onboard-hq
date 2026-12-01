@@ -50,3 +50,4 @@ class RequirementEditOptions(BaseModel):
     requirement_id: RecordId
     statuses: list[str]
     status_tone: Literal["finished", "progress", "attention", "unknown"]
+    status_aliases: dict[str, str] = Field(default_factory=dict)
