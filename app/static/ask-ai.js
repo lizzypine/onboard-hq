@@ -1,6 +1,7 @@
 "use strict";
 
 import {outcomes, renderAnswer} from "./ask-ai-answer.js";
+import {setupAskHelp} from "./ask-help.js";
 import {action, byId, dateOrUnknown, element, isUuid, readSavedIdentity, rememberIdentity} from "./knowledge-ui.js";
 
 const storageKey = "onboard-hq:pending-questions:v1";
@@ -12,7 +13,7 @@ function restoreQuestions() {
     && entry.provider_id > 0 && isUuid(entry.request_id)).map(entry => [entry.provider_id, entry]));
 }
 
-export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
+export function setupAskAI({api, getProvider, getRole}) {
   const trigger = byId("open-ask");
   const dialog = byId("ask-dialog");
   const question = byId("ask-question");
@@ -23,9 +24,9 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
   const send = byId("ask-submit");
   const check = byId("check-answer");
   const dismiss = byId("dismiss-question");
+  const hideHelp = setupAskHelp();
 
   const pending = restoreQuestions();
-  const actions = new Map();
   let selection = null;
   let view = null;
   let busy = false;
@@ -38,7 +39,6 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
 
   function syncControls() {
     trigger.disabled = busy || !selection;
-    for (const button of actions.values()) button.disabled = trigger.disabled;
     const waiting = Boolean(view && pending.has(view.provider.id));
     send.disabled = waiting || !question.value.trim();
     check.disabled = Boolean(view?.checking);
@@ -81,6 +81,7 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
         action(row, entry.question, () => showHistorical(context, entry));
         element(row, "p", [
           dateOrUnknown(entry.created_at), outcomes[entry.outcome] || "Processing",
+          entry.progress_outdated ? "Earlier onboarding snapshot" : "",
           entry.outdated ? "Outdated guidance" : ""
         ].filter(Boolean).join(" · "), "knowledge-muted");
       }
@@ -136,7 +137,7 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
     if (!context || !current(context) || !wording || pending.has(context.provider.id)) return;
     const body = Object.freeze({
       request_id: crypto.randomUUID(), provider_id: context.provider.id,
-      requirement_id: context.requirement?.id ?? null, question: wording
+      requirement_id: null, question: wording, mode: "unified"
     });
     const attempt = {...body, sending: true};
     pending.set(body.provider_id, attempt);
@@ -163,13 +164,12 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
     }
   });
 
-  function open(requirementId = null, invoker = trigger) {
+  function open() {
     const provider = getProvider();
     if (!provider || busy || dialog.open) return;
-    const requirement = provider.requirements.find(item => item.id === requirementId);
-    if (requirementId !== null && (!requirement || !actions.has(requirementId))) return;
-    view = {provider, requirement, invoker};
-    byId("ask-scope").textContent = [provider.name, provider.provider_type, "Hawaii", requirement?.name].filter(Boolean).join(" · ");
+    view = {provider, invoker: trigger};
+    byId("ask-scope").textContent = [provider.name, provider.provider_type, "Hawaii"].filter(Boolean).join(" · ");
+    hideHelp();
     dialog.showModal();
     dialog.scrollTop = 0;
     question.focus();
@@ -216,26 +216,10 @@ export function setupAskAI({api, getProvider, getRole, onBindingsChanged}) {
       view = null;
       if (dialog.open) dialog.close();
       clearQuestion();
-      actions.clear();
       selection = provider;
       syncControls();
-      if (!provider) return;
-      const captured = provider;
-      api("/knowledge/providers/" + captured.id + "/requirement-topics").then(bindings => {
-        if (selection !== captured) return;
-        for (const requirement of captured.requirements) {
-          if (!bindings[requirement.id]?.length) continue;
-          const button = action(document.createDocumentFragment(), "Ask about this requirement",
-            event => open(requirement.id, event.currentTarget), "knowledge-requirement");
-          button.setAttribute("aria-haspopup", "dialog");
-          actions.set(requirement.id, button);
-        }
-        syncControls();
-        onBindingsChanged();
-      }).catch(() => { /* The general modal and parent checklist remain available. */ });
     },
     setBusy(value) { busy = value; syncControls(); },
-    requirementAction(requirement) { return actions.get(requirement.id); },
     open
   };
 }

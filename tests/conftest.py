@@ -13,11 +13,18 @@ from pydantic_ai.models.test import TestModel
 
 from app import main
 from app.agent import AnalyzeUpdateRequest, ProviderContext, Requirement, build_agent
+from app.assistant_agent import (
+    build_progress_agent,
+    build_question_planner,
+    get_progress_agent_factory,
+    get_question_planner_factory,
+)
 from app.database import create_pool
 from app.embeddings import get_embedding_client
 from app.models import StoredProvider
 from app.qa_agent import build_qa_agent, get_qa_agent_factory
 from app.seed import seed_synthetic
+from tests.assistant_fixtures import PlanningTestModel, ProgressTestModel
 from tests.database import ROOT, configured_test_url, migrate_test_database
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.local_postgres import stop_local_database
@@ -39,7 +46,7 @@ def db_url() -> str:
     migrate_test_database(url)
     with psycopg.connect(url) as conn:
         conn.execute(
-            "TRUNCATE qa_citations,qa_claims,qa_retrieved_chunks,qa_corpus_versions,qa_run_topics,qa_runs,requirement_knowledge_links,knowledge_publications,knowledge_review_issues,knowledge_scopes,knowledge_embeddings,knowledge_chunks,knowledge_versions,checklist_edits,review_decisions,suggestions,update_ambiguities,update_requirement_snapshots,updates,requirements,providers,template_requirements,checklist_templates,requirement_definitions,provider_types"
+            "TRUNCATE qa_progress_citations,qa_question_plans,qa_progress_evidence,qa_progress_requirements,qa_progress_snapshots,qa_citations,qa_claims,qa_retrieved_chunks,qa_corpus_versions,qa_run_topics,qa_runs,requirement_knowledge_links,knowledge_publications,knowledge_review_issues,knowledge_scopes,knowledge_embeddings,knowledge_chunks,knowledge_versions,checklist_edits,review_decisions,suggestions,update_ambiguities,update_requirement_snapshots,updates,requirements,providers,template_requirements,checklist_templates,requirement_definitions,provider_types"
         )
         conn.execute(
             "UPDATE knowledge_state SET revision=0,active_space_id=(SELECT id FROM embedding_spaces WHERE model='text-embedding-3-small' AND version='1' AND dimensions=1536)"
@@ -115,6 +122,12 @@ def client(
         lambda: build_qa_agent(
             TestModel(custom_output_args={"outcome": "cannot_answer"})
         )
+    )
+    main.app.dependency_overrides[get_question_planner_factory] = lambda: (
+        lambda: build_question_planner(PlanningTestModel())
+    )
+    main.app.dependency_overrides[get_progress_agent_factory] = lambda: (
+        lambda: build_progress_agent(ProgressTestModel())
     )
     try:
         with TestClient(main.app) as test_client:

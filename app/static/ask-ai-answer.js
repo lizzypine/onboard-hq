@@ -10,6 +10,38 @@ export const outcomes = {
   service_unavailable: "Service unavailable"
 };
 
+const hawaiiTimestamp = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Pacific/Honolulu", dateStyle: "medium", timeStyle: "short"
+});
+
+function timestamp(value) {
+  if (!value) return "Unknown";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? "Unknown" : hawaiiTimestamp.format(date) + " Hawaii";
+}
+
+function renderProgressCitation(parent, citation, number) {
+  const detail = element(parent, "details", "", "knowledge-citation knowledge-progress-citation");
+  element(detail, "summary", "[" + number + "] " + citation.label);
+  const body = element(detail, "div", "", "knowledge-citation-body");
+  element(body, "p", "Saved onboarding record", "knowledge-badge");
+  element(body, "blockquote", citation.quote);
+  const rows = [
+    ["Evidence ID", citation.evidence_id],
+    ["Record kind", citation.kind],
+    ["Characters", citation.start + "–" + citation.end],
+    ["Recorded", timestamp(citation.created_at)]
+  ];
+  for (const [label, key] of [
+    ["Requirement ID", "requirement_id"], ["Update ID", "update_id"],
+    ["Suggestion ID", "suggestion_id"], ["Review ID", "review_id"],
+    ["Edit ID", "edit_id"], ["Review state", "review_state"]
+  ]) {
+    if (citation[key] !== null && citation[key] !== undefined) rows.push([label, citation[key]]);
+  }
+  metadata(body, rows);
+}
+
 function retainedSource(parent, citation, {api, getRole}) {
   const view = element(parent, "div", "", "knowledge-retained");
   view.setAttribute("role", "region");
@@ -65,13 +97,34 @@ function renderCitation(parent, citation, number, options) {
 export function renderAnswer(parent, answer, options, historical = false) {
   parent.replaceChildren();
   if (historical) element(parent, "p", "Historical answer", "knowledge-badge");
+  if (answer.progress_outdated) {
+    const warning = element(parent, "div", "", "knowledge-warning");
+    element(warning, "strong", "Earlier onboarding snapshot");
+    element(warning, "p", "Saved progress or the monitoring date has changed since this answer. Ask a new question for current onboarding progress.");
+  }
   if (answer.outdated) {
     const warning = element(parent, "div", "", "knowledge-warning");
     element(warning, "strong", "Outdated guidance");
     element(warning, "p", answer.historical_source_warning);
   }
+  if (answer.guidance_unavailable) {
+    const warning = element(parent, "div", "", "knowledge-warning");
+    element(warning, "strong", "Licensing guidance unavailable");
+    element(warning, "p", "Licensing guidance could not be included in this answer. Saved onboarding progress is shown; this does not establish which licensing requirements apply.");
+  }
+  if (answer.history_truncated) {
+    const warning = element(parent, "div", "", "knowledge-warning");
+    element(warning, "strong", "Limited saved history");
+    element(warning, "p", "The full checklist was captured, but only a bounded selection of saved history was supplied. Older or omitted events may provide more context.");
+  }
   element(parent, "h3", outcomes[answer.outcome], "answer-outcome " + answer.outcome);
   element(parent, "p", answer.question, "knowledge-answer-question");
+  if (answer.progress_captured_at) {
+    const label = ["onboarding", "mixed"].includes(answer.evidence_scope) ? "Onboarding snapshot captured " : "Question captured ";
+    element(parent, "p", label + timestamp(answer.progress_captured_at), "knowledge-muted");
+  } else if (answer.created_at) {
+    element(parent, "p", "Question saved " + timestamp(answer.created_at), "knowledge-muted");
+  }
   if (answer.requirement_name) element(parent, "p", answer.requirement_name, "knowledge-muted");
   for (const value of [answer.explanation, answer.conflict_explanation, answer.failure_message]) {
     if (value) element(parent, "p", value);
@@ -83,6 +136,7 @@ export function renderAnswer(parent, answer, options, historical = false) {
   let number = 0;
   for (const claim of answer.claims) {
     element(parent, "p", claim.text);
-    for (const citation of claim.citations) renderCitation(parent, citation, ++number, options);
+    for (const citation of claim.citations || []) renderCitation(parent, citation, ++number, options);
+    for (const citation of claim.progress_citations || []) renderProgressCitation(parent, citation, ++number);
   }
 }

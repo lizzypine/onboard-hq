@@ -11,11 +11,18 @@ from pydantic_ai.models import override_allow_model_requests
 from pydantic_ai.models.test import TestModel
 
 from app.agent import build_agent
+from app.assistant_agent import (
+    build_progress_agent,
+    build_question_planner,
+    get_progress_agent_factory,
+    get_question_planner_factory,
+)
 from app.embeddings import get_embedding_client
 from app.main import create_app, get_agent_factory
 from app.monitoring import get_monitoring_date
 from app.qa_agent import build_qa_agent, get_qa_agent_factory
 from app.qa_routes import get_qa_clock
+from tests.assistant_fixtures import PlanningTestModel, ProgressTestModel
 from tests.database import require_disposable_database
 from tests.e2e.knowledge_data import CONFLICT_QUOTE, QUOTE
 from tests.knowledge_fixtures import BrokenEmbeddings, SyntheticEmbeddings
@@ -139,6 +146,12 @@ def create_test_app(
     application.dependency_overrides[get_qa_clock] = lambda: lambda: as_of
     application.dependency_overrides[get_qa_agent_factory] = lambda: (
         lambda: build_qa_agent(BrowserAnswerModel())
+    )
+    application.dependency_overrides[get_question_planner_factory] = lambda: (
+        lambda: build_question_planner(PlanningTestModel())
+    )
+    application.dependency_overrides[get_progress_agent_factory] = lambda: (
+        lambda: build_progress_agent(ProgressTestModel())
     )
     return application
 

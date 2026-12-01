@@ -61,13 +61,13 @@ def test_populated_uuid_upgrade_preserves_history():
                 conn.execute(
                     "SELECT count(*) AS n FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace"
                 ).fetchone()["n"]
-                == 40
+                == 55
             )
             assert (
                 conn.execute(
                     "SELECT count(*) AS n FROM pg_tables WHERE schemaname='public' AND tablename <> 'schema_migrations'"
                 ).fetchone()["n"]
-                == 28
+                == 33
             )
 
 
@@ -122,11 +122,19 @@ def test_normalization_down_refuses_after_empty_additions_down_without_data_loss
         migrate_legacy(url)
         graph = seed_legacy_graph(url)
         assert dbmate(url, "up").returncode == 0
-        # Remove empty answers, sources, then provider-only additions.
-        assert dbmate(url, "rollback").returncode == 0
-        assert dbmate(url, "rollback").returncode == 0
-        assert dbmate(url, "rollback").returncode == 0
+        # Target normalization explicitly as later migrations are added.
         with psycopg.connect(url) as conn:
+            later_versions = conn.execute(
+                "SELECT version FROM schema_migrations WHERE version>%s ORDER BY version DESC",
+                ("20261115000100",),
+            ).fetchall()
+        for _ in later_versions:
+            result = dbmate(url, "rollback")
+            assert result.returncode == 0, result.stderr
+        with psycopg.connect(url) as conn:
+            assert conn.execute(
+                "SELECT max(version) FROM schema_migrations"
+            ).fetchone() == ("20261115000100",)
             assert conn.execute(
                 "SELECT initial_status FROM requirements"
             ).fetchall() == [(None,)]

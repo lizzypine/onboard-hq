@@ -16,14 +16,14 @@ from tests.e2e.knowledge_data import (
 from tests.e2e.test_provider_creation import fill_form, save_form
 
 RENEWAL_QUESTION = "When does renewal apply?"
-ASK = "Ask about the documentation"
+ASK = "Ask question"
 
 
 def load_dashboard(page, server):
     page.goto(server.url)
     expect(page.get_by_role("button", name="Analyze update")).to_be_enabled()
     button = page.get_by_role("button", name="Ask AI", exact=True)
-    assert button.count() == 1, "Checklist heading needs a compact Ask AI button."
+    assert button.count() == 1, "The selected provider needs one Ask AI launcher."
     return button
 
 
@@ -300,7 +300,7 @@ def test_provider_switch_during_answer_does_not_show_previous_provider(
     ).to_be_visible()
 
 
-def test_requirement_context_preserves_update_review_and_edit_drafts(
+def test_general_question_preserves_update_review_and_edit_drafts(
     page, app_server, seeded_provider
 ):
     load_dashboard(page, app_server)
@@ -314,21 +314,16 @@ def test_requirement_context_preserves_update_review_and_edit_drafts(
     schedule = page.locator("#checklist-scheduled-date")
     schedule.fill("2026-11-20")
     update.fill("Unsubmitted synthetic update")
-    action = page.get_by_role(
-        "button", name="Ask about this requirement", exact=True
-    ).first
+    action = page.get_by_role("button", name="Ask AI", exact=True)
     expect(action).to_be_visible()
     action.click()
     dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
-    expect(dialog.get_by_text("Hawaii dental license", exact=False)).to_be_visible()
+    expect(dialog.locator("#ask-scope")).to_contain_text(seeded_provider.name)
     with page.expect_request(lambda req: urlsplit(req.url).path == "/qa/ask") as sent:
         send(dialog, "Which DEA forms are used?")
-    dental = next(
-        req
-        for req in seeded_provider.requirements
-        if req.name == "Hawaii dental license"
-    )
-    assert sent.value.post_data_json["requirement_id"] == dental.id
+    assert sent.value.post_data_json["requirement_id"] is None
+    assert sent.value.post_data_json["mode"] == "unified"
+    assert sent.value.post_data_json["provider_id"] == seeded_provider.id
     page.keyboard.press("Escape")
     expect(action).to_be_focused()
     expect(schedule).to_have_value("2026-11-20")
@@ -371,7 +366,7 @@ def test_phone_dialog_contained_scroll_and_safe_quote(page, app_server):
     )
 
 
-def test_delayed_guide_bindings_preserve_editor_focus_and_pending_draft(
+def test_general_launcher_preserves_editor_focus_and_pending_draft(
     page, app_server, seeded_provider
 ):
     with psycopg.connect(app_server.database_url) as connection:
@@ -381,10 +376,14 @@ def test_delayed_guide_bindings_preserve_editor_focus_and_pending_draft(
                     "UPDATE requirements SET deadline='2026-10-01' WHERE id=%s",
                     (requirement.id,),
                 )
-    held = []
-    page.route("**/requirement-topics", lambda route: held.append(route))
-    with page.expect_request("**/requirement-topics"):
-        load_dashboard(page, app_server)
+    bindings = []
+    page.on(
+        "request",
+        lambda req: (
+            bindings.append(req.url) if "/requirement-topics" in req.url else None
+        ),
+    )
+    load_dashboard(page, app_server)
     update = page.get_by_label("Original update", exact=True)
     update.fill("Drug screening completed.")
     page.get_by_role("button", name="Analyze update").click()
@@ -399,24 +398,27 @@ def test_delayed_guide_bindings_preserve_editor_focus_and_pending_draft(
     input_date = page.locator("#checklist-scheduled-date")
     input_date.fill("2026-11-20")
     input_date.focus()
-    with page.expect_response("**/requirement-topics"):
-        held[0].continue_()
     expect(
         page.get_by_role("button", name="Ask about this requirement", exact=True)
-    ).to_have_count(2)
+    ).to_have_count(0)
     expect(input_date).to_have_value("2026-11-20")
     expect(input_date).to_be_focused()
     expect(correction).to_have_value("Incomplete")
     expect(row.locator("xpath=following-sibling::tr[2]")).to_contain_text(
         "Drug screening completed."
     )
-    for name in ("Hawaii dental license", "State NED license"):
-        requirement_row = page.locator(".requirement-row").filter(has_text=name)
-        action = requirement_row.locator("xpath=following-sibling::tr[1]")
-        action.get_by_role("button", name="Ask about this requirement").click()
-        dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
-        expect(dialog.get_by_text(name, exact=False)).to_be_visible()
-        page.keyboard.press("Escape")
+    trigger = page.get_by_role("button", name="Ask AI", exact=True)
+    trigger.click()
+    dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
+    expect(dialog.locator("#ask-scope")).to_contain_text(seeded_provider.name)
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+    expect(input_date).to_have_value("2026-11-20")
+    expect(correction).to_have_value("Incomplete")
+    expect(row.locator("xpath=following-sibling::tr[2]")).to_contain_text(
+        "Drug screening completed."
+    )
+    assert bindings == []
 
 
 def test_processing_question_after_reload_can_stay_in_history_during_a_new_ask(
