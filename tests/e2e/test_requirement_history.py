@@ -45,7 +45,7 @@ def decide(page, server, suggestion, **decision):
 
 
 def history_dialog(page):
-    return page.get_by_role("dialog", name="Update history", exact=True)
+    return page.locator("#history-dialog")
 
 
 def open_item_history(page, name="Drug screening"):
@@ -76,7 +76,7 @@ def test_item_history_shows_saved_before_after_actor_and_empty_filter(
     expect(card).to_contain_text("Not set → 2026-12-01")
     expect(card).to_contain_text("Not set → 2026-12-02")
     expect(card).to_contain_text("Saved by simulated Manager")
-    expect(dialog.get_by_role("region", name="Current saved values")).to_contain_text(
+    expect(dialog.get_by_role("combobox", name="Checklist status")).to_have_value(
         "Pending"
     )
     drug = next(
@@ -87,7 +87,7 @@ def test_item_history_shows_saved_before_after_actor_and_empty_filter(
     expect(dialog.get_by_role("article")).to_have_count(0)
     dialog.get_by_label("Requirement", exact=True).select_option("")
     expect(card).to_be_visible()
-    dialog.get_by_role("button", name="Close history", exact=True).click()
+    dialog.get_by_role("button", name="Close", exact=True).click()
     expect(
         row(page, "Hawaii dental license").get_by_role(
             "button", name="Hawaii dental license", exact=True
@@ -211,11 +211,16 @@ def test_open_close_history_preserves_review_edit_and_update_drafts_and_keyboard
     assert dialog.bounding_box()["width"] < 390
     dialog.get_by_role("button", name="Refresh history", exact=True).click()
     expect(dialog).to_contain_text("History is up to date.")
+    page.once("dialog", lambda prompt: prompt.dismiss())
     page.keyboard.press("Escape")
-    expect(opener).to_be_focused()
+    expect(dialog).to_be_visible()
     expect(editor(page).get_by_label("Deadline", exact=True)).to_have_value(
         "2026-12-05"
     )
+    page.once("dialog", lambda prompt: prompt.accept())
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+    expect(editor(page)).to_have_count(0)
     expect(pending(page).get_by_label("Reviewed status", exact=True)).to_have_value(
         "Incomplete"
     )
@@ -367,13 +372,17 @@ def test_rejection_keeps_decision_time_values_after_a_later_edit(
     )
     load(page, app_server)
     dialog = open_item_history(page)
-    expect(dialog.get_by_role("region", name="Current saved values")).to_contain_text(
-        "Incomplete"
-    )
+    expect(
+        dialog.get_by_role("group", name="Saved requirement values").get_by_label(
+            "Status", exact=True
+        )
+    ).to_have_value("Incomplete")
     rejected = dialog.get_by_role("article", name="Review: Drug screening")
     expect(rejected).to_contain_text("No checklist change was applied.")
-    expect(rejected).to_contain_text("Status: Scheduled → Scheduled")
-    expect(rejected).to_contain_text("Expected completion date: Not set → Not set")
+    expect(rejected).to_contain_text("Saved when reviewed: Status: Scheduled")
+    expect(rejected).to_contain_text("Expected completion date: Not set")
+    expect(rejected).not_to_contain_text("Incomplete")
+    expect(rejected).not_to_contain_text("2026-12-04")
 
 
 @pytest.mark.parametrize("move_focus", [False, True])

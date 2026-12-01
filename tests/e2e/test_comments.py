@@ -13,8 +13,12 @@ def comments(page, server, provider_id):
 
 def open_composer(page, name="Drug screening"):
     dialog = open_item_history(page, name)
-    dialog.get_by_role("button", name="Add comment", exact=True).click()
-    group = dialog.get_by_role("group", name="Add a comment", exact=True)
+    group = dialog.get_by_role("group", name="Edit " + name, exact=True)
+    if group.is_visible():
+        group.get_by_label("Add a comment (optional)", exact=True).focus()
+    else:
+        dialog.get_by_role("button", name="Add comment", exact=True).click()
+        group = dialog.get_by_role("group", name="Add a comment", exact=True)
     expect(group).to_be_visible()
     return dialog, group
 
@@ -27,11 +31,9 @@ def test_comment_only_retains_values_history_and_safe_multiline_text(
     page.get_by_label("Simulated role", exact=True).select_option(role)
     before = read_provider(page, app_server, seeded_provider.id)
     dialog, group = open_composer(page)
-    field = group.get_by_label("Comment", exact=True)
+    field = group.get_by_label("Add a comment (optional)", exact=True)
     expect(field).to_be_focused()
-    expect(
-        group.get_by_role("button", name="Save comment", exact=True)
-    ).to_be_disabled()
+    expect(group.locator("button.primary")).to_be_disabled()
     note = "Sent out to candidate\n<script>window.commentExecuted = true</script>"
     field.fill(note)
     group.get_by_role("button", name="Save comment", exact=True).click()
@@ -54,29 +56,39 @@ def test_comment_only_retains_values_history_and_safe_multiline_text(
     )
 
 
-def test_comment_draft_survives_close_blocks_filter_and_can_cancel(
+def test_comment_draft_survives_declined_close_and_filter_and_can_cancel(
     page, app_server, seeded_provider
 ):
     load(page, app_server)
     dialog, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("Sent out to candidate")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
+    page.once("dialog", lambda prompt: prompt.dismiss())
     page.keyboard.press("Escape")
-    dialog = open_item_history(page)
-    expect(group.get_by_label("Comment", exact=True)).to_have_value(
+    expect(dialog).to_be_visible()
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Sent out to candidate"
     )
     other = next(
         r for r in seeded_provider.requirements if r.name == "Hawaii dental license"
     )
+    selected = dialog.get_by_label("Requirement", exact=True).input_value()
+    page.once("dialog", lambda prompt: prompt.dismiss())
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
-    expect(dialog.locator("#history-comment-status")).to_contain_text("Save or cancel")
-    expect(group.get_by_label("Comment", exact=True)).to_have_value(
+    expect(dialog.get_by_label("Requirement", exact=True)).to_have_value(selected)
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Sent out to candidate"
     )
+    page.once("dialog", lambda prompt: prompt.accept())
     group.get_by_role("button", name="Cancel", exact=True).click()
     assert comments(page, app_server, seeded_provider.id) == []
+    expect(dialog).to_be_hidden()
+    dialog = open_item_history(page)
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
-    expect(dialog.locator("#history-context")).to_contain_text(other.name)
+    expect(
+        dialog.get_by_label("Requirement", exact=True).locator("option:checked")
+    ).to_have_text(other.name)
 
 
 def test_comment_lost_response_reload_recovers_without_duplicate(
@@ -84,7 +96,9 @@ def test_comment_lost_response_reload_recovers_without_duplicate(
 ):
     load(page, app_server)
     dialog, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("Sent out to candidate")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
 
     def lose_response(route):
         response = route.fetch()
@@ -113,7 +127,9 @@ def test_manager_shared_editor_saves_comment_only_and_attached_comment(
 ):
     group = open_editor(page, app_server)
     before = read_provider(page, app_server, seeded_provider.id)
-    group.get_by_label("Comment (optional)", exact=True).fill("Sent out to candidate")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
     group.get_by_role("button", name="Save comment", exact=True).click()
     expect(group).to_have_count(0)
     assert read_provider(page, app_server, seeded_provider.id) == before
@@ -121,10 +137,9 @@ def test_manager_shared_editor_saves_comment_only_and_attached_comment(
     expect(
         dialog.get_by_role("article", name="Comment: Drug screening")
     ).to_contain_text("Sent out to candidate")
-    dialog.get_by_role("button", name="Edit", exact=True).click()
     group = dialog.get_by_role("group", name="Edit Drug screening", exact=True)
     group.get_by_role("combobox", name="Checklist status").select_option("Completed")
-    group.get_by_label("Comment (optional)", exact=True).fill(
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
         "Candidate confirmed completion"
     )
     group.get_by_role("button", name="Save changes", exact=True).click()
@@ -164,8 +179,11 @@ def test_comment_composer_mobile_keyboard_and_archive_guard(
     for _ in range(18):
         page.keyboard.press("Tab")
         assert dialog.evaluate("node => node.contains(document.activeElement)")
-    group.get_by_label("Comment", exact=True).fill("Sent out to candidate")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
     dialog.screenshot(path=tmp_path / "requirement-comment-mobile.png")
+    page.once("dialog", lambda prompt: prompt.accept())
     group.get_by_role("button", name="Cancel", exact=True).click()
     page.keyboard.press("Escape")
     response = page.request.post(
@@ -216,11 +234,10 @@ def test_review_comment_lost_response_reload_is_read_only_recovered(
 
 
 def test_comment_drafts_block_role_refresh_and_lifecycle_discard(page, app_server):
-    load(page, app_server)
-    page.get_by_label("Simulated role", exact=True).select_option("manager")
-    _dialog, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("Sent out to candidate")
-    page.keyboard.press("Escape")
+    group = open_editor(page, app_server)
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
     page.get_by_role("button", name="Refresh data", exact=True).click()
     expect(page.locator("#request-status")).to_contain_text("Save or cancel")
     writes = []
@@ -236,7 +253,7 @@ def test_comment_drafts_block_role_refresh_and_lifecycle_discard(page, app_serve
     page.get_by_label("Simulated role", exact=True).select_option("proposer")
     expect(page.get_by_label("Simulated role", exact=True)).to_have_value("manager")
     open_item_history(page)
-    expect(group.get_by_label("Comment", exact=True)).to_have_value(
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Sent out to candidate"
     )
 
@@ -246,7 +263,9 @@ def test_editor_comment_only_recovery_closes_origin_without_duplicate(
     page, app_server, seeded_provider, recovery
 ):
     group = open_editor(page, app_server)
-    group.get_by_label("Comment (optional)", exact=True).fill("Sent out to candidate")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Sent out to candidate"
+    )
 
     def lose_response(route):
         response = route.fetch()
@@ -262,30 +281,40 @@ def test_editor_comment_only_recovery_closes_origin_without_duplicate(
         "could not be confirmed"
     )
     dialog.get_by_role("button", name=recovery, exact=True).click()
-    expect(group).to_have_count(0)
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value("")
+    expect(
+        group.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
     assert len(comments(page, app_server, seeded_provider.id)) == 1
 
 
-def test_composer_draft_blocks_overlapping_checklist_editor(page, app_server):
+def test_comment_close_guard_prevents_overlapping_editor_drafts(page, app_server):
     load(page, app_server)
-    page.get_by_label("Simulated role", exact=True).select_option("manager")
-    _dialog, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("Original unsaved note")
+    dialog, group = open_composer(page)
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Original unsaved note"
+    )
+    page.once("dialog", lambda prompt: prompt.dismiss())
     page.keyboard.press("Escape")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    expect(dialog).to_be_visible()
     expect(
         page.get_by_role("group", name="Edit Drug screening", exact=True)
     ).to_have_count(0)
-    expect(page.locator("#request-status")).to_contain_text("Save or cancel")
-    open_item_history(page)
-    expect(group.get_by_label("Comment", exact=True)).to_have_value(
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Original unsaved note"
     )
+    page.once("dialog", lambda prompt: prompt.accept())
+    page.keyboard.press("Escape")
+    page.get_by_label("Simulated role", exact=True).select_option("manager")
+    row(page).get_by_role("button", name="Edit", exact=True).click()
+    edit = page.get_by_role("group", name="Edit Drug screening", exact=True)
+    expect(edit.get_by_label("Add a comment (optional)", exact=True)).to_have_value("")
+    expect(edit.get_by_role("button", name="Save changes", exact=True)).to_be_disabled()
 
 
 def test_definitive_comment_error_then_cancel_releases_editor_draft(page, app_server):
     group = open_editor(page, app_server)
-    group.get_by_label("Comment (optional)", exact=True).fill("Unsent note")
+    group.get_by_label("Add a comment (optional)", exact=True).fill("Unsent note")
     page.route(
         "**/requirements/*/comments",
         lambda route: route.fulfill(
@@ -293,7 +322,7 @@ def test_definitive_comment_error_then_cancel_releases_editor_draft(page, app_se
         ),
     )
     group.get_by_role("button", name="Save comment", exact=True).click()
-    expect(page.locator("#history-comment-status")).to_contain_text(
+    expect(page.locator("#checklist-status")).to_contain_text(
         "Synthetic validation failure"
     )
     group.get_by_role("button", name="Cancel", exact=True).click()
@@ -329,14 +358,14 @@ def test_checklist_draft_comment_survives_approved_suggestion(
 ):
     submit(page, app_server, seeded_provider.id)
     group = open_editor(page, app_server)
-    group.get_by_label("Comment (optional)", exact=True).fill(
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
         "Retain this checklist explanation"
     )
     page.locator(".suggestion").first.get_by_role(
         "button", name="Approve", exact=True
     ).click()
     expect(page.locator("#request-status")).to_contain_text("Manager decision saved")
-    expect(group.get_by_label("Comment (optional)", exact=True)).to_have_value(
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Retain this checklist explanation"
     )
     expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
@@ -352,7 +381,9 @@ def test_browser_denied_session_storage_still_loads_and_saves_comment(
     )
     load(page, app_server)
     _dialog, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("In-memory comment save")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "In-memory comment save"
+    )
     group.get_by_role("button", name="Save comment", exact=True).click()
     expect(page.get_by_role("article", name="Comment: Drug screening")).to_contain_text(
         "In-memory comment save"

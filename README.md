@@ -90,11 +90,13 @@ migration to Neon. Obtain separate authorization, follow the existing backup and
 migration procedure, and restart the matching app before using the new question
 box against that database. Future user accounts and assignments remain separate.
 
-To change a requirement while viewing its history, switch to **Manager**, click
-the requirement name, then choose **Edit**. Change its status, expected completion
-date, or deadline and choose **Save changes** or **Cancel**. Saved changes appear
-in the same history dialog. Closing the dialog preserves an unfinished edit in
-the checklist; save or cancel that edit before editing another requirement.
+To change a requirement, switch to **Manager** and click the requirement item.
+The **Edit requirement** dialog opens its shared status/date editor immediately,
+with update history underneath. Modified fields show their previous saved values;
+**Save changes** becomes available for valid changes. Closing, pressing Escape,
+choosing modal **Cancel**, or switching requirements warns before discarding an
+unsaved draft. Decline to keep editing. A successful save leaves fresh saved
+values in the form, with the new activity in its history.
 Archived providers remain viewable. If a save cannot be confirmed, use **Retry
 checklist save** to recover the original attempt without duplicating history.
 
@@ -242,14 +244,16 @@ update, supporting text, and warnings. The checklist's pending count shows sugge
 waiting for a decision; saved checklist values change only after approval. Multiple
 proposals for one requirement remain separate, newest first.
 
-Click a requirement name in the **Onboarding checklist** to open its **Update history**
-dialog. It shows original updates, supporting text, decisions, manual edits, and
+Click a requirement item in the **Onboarding checklist** to open **Edit requirement**.
+Non-managers and archived providers show read-only saved fields. The history section
+shows original updates, supporting text, decisions, manual edits, and
 saved before/after values, with simulated Manager attribution for reviews and edits.
 Choose **All update history** in the checklist heading to see every saved update,
 including unmatched, failed, and unfinished analysis, or select a requirement in
 the dialog to filter its activity. Historical evidence is read-only; pending review controls
 remain beneath their checklist rows. **Refresh history** keeps the selected filter
-and unchanged review/edit drafts. Close or press Escape to return to the checklist;
+and same-version review/edit drafts. Close or press Escape to return to the checklist,
+confirming any unsaved draft discard;
 changing providers or reloading the page closes history. The visible Non-manager
 role uses the existing internal `proposer` API value and has the same permissions.
 
@@ -301,15 +305,16 @@ the retry cannot reapply changes over later progress. A confirmed save with a fa
 view refresh says it was saved; **Refresh data** or retry loads the saved state.
 Manual saves appear alongside updates and review decisions in newest-first history.
 
-Click a requirement item to open its details, then use **Add comment** to record administrative activity
+Click a requirement item to open its details. Managers use **Add a comment (optional)**
+in the shared editor; non-managers use **Add comment** to record administrative activity
 such as "Sent out to candidate". Both simulated roles can save comments on active
 providers. Comments appear in that requirement's history and persist after reload;
-they never change statuses, dates, versions, or monitoring counts. Close and reopen
-the same requirement's history to continue an unsaved comment; **Cancel** discards
-it. Comments cannot be edited or deleted; add another note to correct an earlier one.
+they never change statuses, dates, versions, or monitoring counts. Closing or changing
+requirements warns before discarding an unsaved comment. Comments cannot be edited
+or deleted; add another note to correct an earlier one.
 
-Manager checklist edits and each Approve/Approve with corrections/Reject decision
-also have **Comment (optional)**. A Manager entering only a comment sees **Save
+Each Approve/Approve with corrections/Reject decision also has **Comment (optional)**.
+A Manager entering only a comment in the checklist editor sees **Save
 comment**; a real checklist change saves its comment with the edit. Comments accept
 up to 2,000 characters of plain text and remain outside Ask AI's evidence.
 Archived providers' comments are viewable without new comment controls.

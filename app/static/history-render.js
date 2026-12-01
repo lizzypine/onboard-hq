@@ -28,11 +28,20 @@ export function renderSuggestionEvidence(parent, suggestion) {
   if (suggestion.date_requires_confirmation) text(parent, "p", "This proposed date required explicit Manager confirmation.");
 }
 
-function change(parent, label, before, after) {
+function change(parent, label, before, after, keepSaved = false) {
+  if (before === after) {
+    if (keepSaved) text(parent, "p", label + ": " + (after || "Not set") + " (no change)");
+    return;
+  }
   text(parent, "p", label + ": " + (before || "Not set") + " → " + (after || "Not set"));
 }
 
-export function renderHistoryEntry(parent, entry) {
+function timestamp(parent, label, value) {
+  const line = text(parent, "p", label + ": ");
+  text(line, "time", new Date(value).toLocaleString()).setAttribute("datetime", value);
+}
+
+export function renderHistoryEntry(parent, entry, {showRequirement = true} = {}) {
   const card = text(parent, "article", "", "history-entry");
   card.dataset.eventKind = entry.kind;
   card.dataset.eventId = entry.id;
@@ -40,16 +49,16 @@ export function renderHistoryEntry(parent, entry) {
   if (entry.kind === "comment") {
     card.setAttribute("aria-label", "Comment: " + record.requirement_name);
     text(card, "h3", "Comment");
-    text(card, "h4", record.requirement_name);
-    text(card, "p", "Saved by simulated " + (record.author_role === "manager" ? "Manager" : "Non-manager") + ": " + new Date(entry.at).toLocaleString());
+    if (showRequirement) text(card, "h4", record.requirement_name);
+    timestamp(card, "Saved by simulated " + (record.author_role === "manager" ? "Manager" : "Non-manager"), entry.at);
     text(card, "blockquote", record.comment);
     return;
   }
   if (entry.kind === "edit") {
     card.setAttribute("aria-label", "Manager checklist edit: " + record.requirement_name);
     text(card, "h3", "Manager checklist edit");
-    text(card, "h4", record.requirement_name);
-    text(card, "p", "Saved by simulated Manager: " + new Date(entry.at).toLocaleString());
+    if (showRequirement) text(card, "h4", record.requirement_name);
+    timestamp(card, "Saved by simulated Manager", entry.at);
     for (const [label, field] of [["Status", "status"], ["Expected completion date", "scheduled_date"], ["Deadline", "deadline"]]) {
       change(card, label, record["previous_" + field], record["applied_" + field]);
     }
@@ -63,20 +72,18 @@ export function renderHistoryEntry(parent, entry) {
   }
   const decision = record.decision;
   card.setAttribute("aria-label", (decision ? "Review: " : "Proposal: ") + record.requirement);
-  text(card, "h3", record.requirement);
+  text(card, "h3", showRequirement ? record.requirement : decision ? "Suggestion review" : "Suggested update");
   if (decision) {
     text(card, "h4", {approved: "Approved", corrected: "Approved with corrections", rejected: "Rejected"}[decision.outcome]);
-    text(card, "p", "Reviewed by simulated Manager: " + new Date(decision.reviewed_at).toLocaleString());
+    timestamp(card, "Reviewed by simulated Manager", decision.reviewed_at);
     if (decision.comment) { text(card, "h5", "Comment"); text(card, "blockquote", decision.comment); }
     if (decision.outcome === "rejected") {
       text(card, "p", "No checklist change was applied.");
-      change(card, "Status", decision.previous_status, decision.previous_status);
-      change(card, "Expected completion date", decision.previous_scheduled_date, decision.previous_scheduled_date);
+      text(card, "p", "Saved when reviewed: Status: " + decision.previous_status
+        + " · Expected completion date: " + (decision.previous_scheduled_date || "Not set"));
     } else {
-      change(card, "Status", decision.previous_status, decision.applied_status);
-      change(card, "Expected completion date", decision.previous_scheduled_date, decision.applied_scheduled_date);
-      text(card, "p", "Applied status: " + decision.applied_status);
-      text(card, "p", "Applied date: " + (decision.applied_scheduled_date || "Not set"));
+      change(card, "Status", decision.previous_status, decision.applied_status, true);
+      change(card, "Expected completion date", decision.previous_scheduled_date, decision.applied_scheduled_date, true);
     }
   } else {
     text(card, "h4", entry.update.processing_state === "completed" ? "Awaiting manager review" : "Analysis is unfinished; this cannot be reviewed.");

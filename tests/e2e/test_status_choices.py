@@ -27,14 +27,14 @@ def test_sent_to_candidate_and_local_choice_preserve_draft_until_save(
     expect(
         select.get_by_role("option", name="Sent to candidate", exact=True)
     ).to_have_count(1)
-    group.get_by_label("Comment (optional)", exact=True).fill(
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
         "Original unsaved comment"
     )
     group.get_by_label("Deadline", exact=True).fill("2026-12-15")
     before = read_provider(page, app_server, seeded_provider.id)
     create_choice(page, select, "Waiting for candidate signature")
     expect(select).to_have_value("Waiting for candidate signature")
-    expect(group.get_by_label("Comment (optional)", exact=True)).to_have_value(
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Original unsaved comment"
     )
     expect(group.get_by_label("Deadline", exact=True)).to_have_value("2026-12-15")
@@ -230,9 +230,10 @@ def test_nested_history_status_choice_preserves_partial_date_and_comment(
     load(page, app_server)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     history = open_item_history(page)
-    history.get_by_role("button", name="Edit", exact=True).click()
     group = history.get_by_role("group", name="Edit Drug screening", exact=True)
-    group.get_by_label("Comment (optional)", exact=True).fill("Keep this history draft")
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Keep this history draft"
+    )
     date = group.get_by_label("Expected completion date", exact=True)
     date.fill("2026-12-18")
     date.press("Home")
@@ -268,7 +269,7 @@ def test_nested_history_status_choice_preserves_partial_date_and_comment(
     expect(dialog).to_be_hidden()
     expect(history).to_be_visible()
     expect(select).to_have_value("Awaiting candidate confirmation")
-    expect(group.get_by_label("Comment (optional)", exact=True)).to_have_value(
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Keep this history draft"
     )
     assert date.evaluate("node => node.validity.badInput")
@@ -358,9 +359,16 @@ def test_review_custom_choice_and_corrections_survive_other_saved_activity(
     select = card.get_by_label("Reviewed status", exact=True)
     create_choice(page, select, "Awaiting response from candidate")
     _dialog, composer = open_composer(page, "Offer letter")
-    composer.get_by_label("Comment", exact=True).fill("Other requirement activity")
+    composer.get_by_label("Add a comment (optional)", exact=True).fill(
+        "Other requirement activity"
+    )
     composer.get_by_role("button", name="Save comment", exact=True).click()
-    expect(composer).to_have_count(0)
+    expect(composer.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
+        ""
+    )
+    expect(
+        composer.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
     page.keyboard.press("Escape")
     expect(card.get_by_label("Reviewed status", exact=True)).to_have_value(
         "Awaiting response from candidate"

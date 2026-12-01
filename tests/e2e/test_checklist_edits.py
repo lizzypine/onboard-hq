@@ -54,12 +54,18 @@ def read_edits(page, server, provider_id):
 
 
 def save_editor(page, group):
+    in_dialog = group.evaluate("node => Boolean(node.closest('#history-dialog'))")
     with page.expect_response(
         lambda r: r.request.method == "POST" and r.url.endswith("/edits")
     ) as response:
         group.get_by_role("button", name="Save changes", exact=True).click()
     assert response.value.status == 201
-    expect(group).to_have_count(0)
+    if in_dialog:
+        expect(
+            group.get_by_role("button", name="Save changes", exact=True)
+        ).to_be_disabled()
+    else:
+        expect(group).to_have_count(0)
     return response.value.json()
 
 

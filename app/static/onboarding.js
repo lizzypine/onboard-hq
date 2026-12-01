@@ -2,14 +2,14 @@
 
 import {renderReviewControls} from "./review.js?v=6";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=13";
-import {setupRequirementHistory} from "./requirement-history.js?v=4";
-import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=2";
+import {setupChecklist} from "./checklist.js?v=15";
+import {setupRequirementHistory} from "./requirement-history.js?v=6";
+import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
 import {setupAskAI} from "./ask-ai.js?v=2";
 import {setupKnowledgeManager} from "./knowledge-manager.js";
-import {setupComments} from "./comments.js";
+import {setupComments} from "./comments.js?v=3";
 import {setupSavedReviews} from "./saved-reviews.js";
 import {setupStatusChoices} from "./status-choices.js";
 import {updateStatusChoices} from "./statuses.js?v=2";
@@ -271,7 +271,7 @@ updateText.addEventListener("input", () => {
 });
 document.addEventListener("input", event => {
   if (event.target instanceof HTMLTextAreaElement && event.target.matches(
-    "#ask-question, #requirement-comment, .checklist-comment textarea, .review-comment textarea"
+    "#ask-question, #requirement-comment, #checklist-comment, .review-comment textarea"
   )) clearConfirmedUpdate();
 });
 const getProvider = () => state.provider;
@@ -280,6 +280,7 @@ const askAI = setupAskAI({api, getProvider, getRole});
 const knowledge = setupKnowledgeManager({api, getProvider, getRole});
 comments = setupComments({api, getProvider, getRole, setBusy, onSaved: loadState,
   canCompose: () => !checklist?.hasEditor(),
+  onCancel: () => requirementHistory.cancelEdit(),
   onResolved: attempt => checklist?.resolveComment(attempt),
   onEditorFeedback: (message, id) => checklist?.commentFeedback(message, id),
   onStatus: message => { status.textContent = message; },
@@ -313,18 +314,30 @@ function requirementDetails(requirement) {
   return pendingDetails.get(requirement.id);
 }
 
+function leaveRequirement(requirementId, closing = false) {
+  if (!closing && comments.isPending() && !comments.canSelect(state.provider.id, requirementId)) return false;
+  const leaving = [checklist, comments].map(controller => ({controller, ...controller.draftState()}))
+    .filter(draft => draft.requirementId !== null && draft.requirementId !== requirementId && !draft.pending);
+  if (leaving.some(draft => draft.dirty)
+      && !window.confirm("Discard unsaved changes? Your changes and comment have not been saved.")) return false;
+  for (const draft of leaving) if (!draft.controller.discardDraft()) return false;
+  return closing || comments.canSelect(state.provider.id, requirementId);
+}
+
 requirementHistory = setupRequirementHistory({dialog: document.getElementById("history-dialog"),
   trigger: document.getElementById("open-history"),
-  onEdit: id => checklist.startEdit(id),
+  onEdit: (id, options) => checklist.startEdit(id, options),
   onEditorView: (id, host) => checklist.setEditorHost(id, host),
   onRetry: () => checklist.retrySave(), onRefresh: async () => {
     setBusy(true);
     try { await loadState(); } finally { setBusy(false); }
   }, onComment: id => comments.start(id),
   onCommentView: (id, host) => comments.view(id, host),
-  onCommentRetry: () => comments.retry(), canSelect: (providerId, id) => comments.canSelect(providerId, id)});
+  onCommentRetry: () => comments.retry(), canSelect: (providerId, id) => leaveRequirement(id),
+  onBeforeClose: () => leaveRequirement(null, true)});
 checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
   onEditorChange: () => requirementHistory.syncEditor(),
+  onEditorCancel: () => requirementHistory.cancelEdit(),
   onHistory: (requirement, opener) => requirementHistory.open(requirement.id, opener),
   onCommentSave: (id, comment) => comments.save(id, comment), commentPending: () => comments.isPending(),
   onNewStatusChoice: context => statusChoices.choose(context),
