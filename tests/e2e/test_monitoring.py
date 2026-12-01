@@ -272,22 +272,10 @@ def test_monitoring_layout_and_keyboard_access(page, app_server):
         expect(
             page.locator("#requirements").get_by_role("button", name=name, exact=True)
         ).to_be_focused()
-        page.keyboard.press("Tab")
-        expect(
-            page.locator(".requirement-row")
-            .filter(has_text=name)
-            .get_by_role("button", name="Add comment", exact=True)
-        ).to_be_focused()
     for name in ("State NED license",):
         page.keyboard.press("Tab")
         expect(
             page.locator("#requirements").get_by_role("button", name=name, exact=True)
-        ).to_be_focused()
-        page.keyboard.press("Tab")
-        expect(
-            page.locator(".requirement-row")
-            .filter(has_text=name)
-            .get_by_role("button", name="Add comment", exact=True)
         ).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.get_by_label("Original update", exact=True)).to_be_focused()

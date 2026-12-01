@@ -108,8 +108,8 @@ PAGE = """<!doctype html>
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=2">
-  <link rel="stylesheet" href="/static/history.css?v=3">
-  <script src="/static/onboarding.js?v=13" type="module"></script>
+  <link rel="stylesheet" href="/static/history.css?v=4">
+  <script src="/static/onboarding.js?v=14" type="module"></script>
 </head>
 <body>
 <main>

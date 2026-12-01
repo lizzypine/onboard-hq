@@ -78,7 +78,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     events.forEach(entry => renderHistoryEntry(entries, entry));
   }
 
-  function open(requirementId = null, source = trigger, compose = false) {
+  function open(requirementId = null, source = trigger) {
     if (!provider || busy || (requirementId !== null && !provider.requirements.some(item => item.id === requirementId))) return;
     if (!canSelect(provider.id, requirementId)) return;
     selectedId = requirementId;
@@ -90,7 +90,6 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     dialog.showModal();
     syncEditor();
     dialog.querySelector(".history-body").scrollTop = 0;
-    if (compose) onComment(selectedId);
   }
 
   trigger.addEventListener("click", () => open());

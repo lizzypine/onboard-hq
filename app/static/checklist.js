@@ -128,7 +128,8 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     body.querySelectorAll(".checklist-edit-button").forEach(button => {
       button.disabled = busy || needsRefresh || Boolean(pending) || (editId !== null && Number(button.closest(".requirement-row").dataset.requirementId) !== editId);
     });
-    body.querySelectorAll(".requirement-history-trigger,.requirement-comment-trigger").forEach(button => { button.disabled = busy; });
+    body.querySelectorAll(".requirement-history-trigger").forEach(button => { button.disabled = busy; });
+    body.querySelectorAll(".requirement-row").forEach(row => { row.classList.toggle("requirement-clickable", !busy); });
     if (syncDraft) syncDraft();
     showNotice();
     renderLegacy();
@@ -306,13 +307,16 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       const history = text(name, "button", requirement.name, "requirement-history-trigger");
       history.type = "button";
       history.setAttribute("aria-haspopup", "dialog");
-      history.addEventListener("click", () => onHistory(requirement, history));
-      if (!provider.archived_at) {
-        const addComment = text(name, "button", "Add comment", "requirement-comment-trigger");
-        addComment.type = "button";
-        addComment.disabled = busy;
-        addComment.addEventListener("click", () => onHistory(requirement, addComment, true));
-      }
+      history.addEventListener("click", event => {
+        if (busy || event.defaultPrevented) return;
+        if (event.detail > 0 && window.getSelection()?.isCollapsed === false) return;
+        onHistory(requirement, history);
+      });
+      row.addEventListener("click", event => {
+        if (busy || event.defaultPrevented || event.button !== 0 || window.getSelection()?.isCollapsed === false) return;
+        if (event.target instanceof Element && event.target.closest("button,a,input,select,textarea,[contenteditable]")) return;
+        onHistory(requirement, history);
+      });
       if (requirement.checklist_template_id === null) text(name, "span", "Additional · this provider only", "provider-additional-label");
       if (editId === requirement.id) text(name, "span", "Editing", "editing-label");
       text(row, "td", "").append(statusBadge(requirement.status, catalog.get(requirement.id)?.status_tone));

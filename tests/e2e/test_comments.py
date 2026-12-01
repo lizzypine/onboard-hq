@@ -12,8 +12,8 @@ def comments(page, server, provider_id):
 
 
 def open_composer(page, name="Drug screening"):
-    row(page, name).get_by_role("button", name="Add comment", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Update history", exact=True)
+    dialog = open_item_history(page, name)
+    dialog.get_by_role("button", name="Add comment", exact=True).click()
     group = dialog.get_by_role("group", name="Add a comment", exact=True)
     expect(group).to_be_visible()
     return dialog, group
@@ -177,6 +177,8 @@ def test_comment_composer_mobile_keyboard_and_archive_guard(
     expect(
         row(page).get_by_role("button", name="Add comment", exact=True)
     ).to_have_count(0)
+    dialog = open_item_history(page)
+    expect(dialog.get_by_role("button", name="Add comment", exact=True)).to_be_hidden()
 
 
 def test_review_comment_lost_response_reload_is_read_only_recovered(
@@ -256,7 +258,9 @@ def test_editor_comment_only_recovery_closes_origin_without_duplicate(
     expect(page.locator("#checklist-status")).to_contain_text("could not be confirmed")
     page.unroute("**/requirements/*/comments")
     dialog = open_item_history(page)
-    expect(dialog.locator("#history-comment-status")).to_contain_text("could not be confirmed")
+    expect(dialog.locator("#history-comment-status")).to_contain_text(
+        "could not be confirmed"
+    )
     dialog.get_by_role("button", name=recovery, exact=True).click()
     expect(group).to_have_count(0)
     assert len(comments(page, app_server, seeded_provider.id)) == 1
