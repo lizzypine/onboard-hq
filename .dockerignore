@@ -1,0 +1,27 @@
+# Include only build inputs and application files.
+**
+!.python-version
+!pyproject.toml
+!uv.lock
+!README.md
+!app/
+!app/**
+!db/
+!db/**
+
+# Exclude secrets, environments, Git data, and caches everywhere.
+**/.env
+**/.env.*
+**/.venv
+**/.git
+**/.aws
+**/.ssh
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
