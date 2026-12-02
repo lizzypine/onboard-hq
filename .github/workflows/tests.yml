@@ -6,7 +6,55 @@ on:
   pull_request:
 
 jobs:
-  tests:
+  python-tests:
+    name: Python tests and checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: onboard_hq_test_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/onboard_hq_test_ci?sslmode=disable
+      PG18_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.3.1
+      - run: npm ci --ignore-scripts
+      - name: Install PostgreSQL 18 tools for isolated runner tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y postgresql-18 postgresql-server-dev-18
+          sudo env PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config bash scripts/install-pgvector.sh
+      - run: uv sync --locked --dev
+      - run: bash scripts/install-dbmate.sh
+      - run: uv run ruff check
+      - run: uv run mypy
+      - run: uv run pytest tests --ignore=tests/e2e --durations=30
+      - name: Verify database deliverables on the test service
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          DBMATE_NO_DUMP_SCHEMA: "true"
+        run: |
+          uv run python -m db.seed
+          npx dbmate status --exit-code
+
+  browser-tests:
+    name: Browser tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -31,28 +79,17 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v10.3.1
-      - run: npm ci --ignore-scripts
-      - name: Install PostgreSQL 18 tools for isolated runner tests
+      - name: Install PostgreSQL 18 tools for browser upgrade tests
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get update
-          sudo apt-get install -y postgresql-18 postgresql-server-dev-18
-          sudo env PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config bash scripts/install-pgvector.sh
+          sudo apt-get install -y postgresql-18
       - run: uv sync --locked --dev
       - run: bash scripts/install-dbmate.sh
       - run: uv run playwright install --with-deps chromium
-      - run: uv run ruff check
-      - run: uv run mypy
-      - run: uv run pytest
-      - name: Verify database deliverables on the test service
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-          DBMATE_NO_DUMP_SCHEMA: "true"
-        run: |
-          uv run python -m db.seed
-          npx dbmate status --exit-code
+      - run: uv run pytest tests/e2e --durations=30
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
