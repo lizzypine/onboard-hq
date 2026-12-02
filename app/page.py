@@ -59,11 +59,6 @@ PAGE = """<!doctype html>
     .status-progress { background: #dceefa; color: #174e78; }
     .status-attention { background: #fff0cc; color: #765000; }
     .status-unknown { background: #e9edf0; color: #354c5a; }
-    .checklist-fields { min-width: 0; margin: 4px 0; padding: 14px;
-      border: 1px solid #9bb7c7; border-radius: 6px; background: #C5E0EF; }
-    .checklist-edit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .manual-change { background: #ffe29a; padding: 6px; }
-    .manual-change-label { display: block; font-size: .85rem; margin-top: 6px; }
     #checklist-status:empty { display: none; }
     #pending-suggestions { color: #425d6b; }
     .requirement-suggestions > td { padding: 16px; background: #f4f8fb;
@@ -103,15 +98,14 @@ PAGE = """<!doctype html>
     #request-status { min-height: 1.5em; }
     @media (max-width: 600px) {
       main { padding: 14px; } section { padding: 16px; }
-      .checklist-edit-grid { grid-template-columns: 1fr; }
-      .checklist-fields { max-width: calc(100vw - 100px); }
       .requirement-suggestion-content { width: calc(100vw - 104px); max-width: 100%; }
       .monitoring-counts { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=2">
-  <link rel="stylesheet" href="/static/history.css?v=5">
-  <script src="/static/onboarding.js?v=14" type="module"></script>
+  <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
+  <link rel="stylesheet" href="/static/history.css?v=7">
+  <script src="/static/onboarding.js?v=16" type="module"></script>
 </head>
 <body>
 <main>
@@ -213,16 +207,15 @@ PAGE = """<!doctype html>
   <dialog id="history-dialog" aria-labelledby="history-heading">
     <header>
       <div class="history-title"><h2 id="history-heading">Update history</h2>
-        <button type="button" class="history-close" data-close-history aria-label="Close update history">×</button></div>
+        <button type="button" class="history-close" data-close-history aria-label="Close dialog">×</button></div>
       <p id="history-context"></p>
       <div class="history-filter">
         <div class="history-picker"><label for="history-requirement">Requirement</label>
           <select id="history-requirement"></select></div>
-        <button type="button" id="refresh-history">Refresh history</button>
       </div>
     </header>
     <div class="history-body">
-      <div id="history-current" role="region" aria-label="Current saved values" hidden></div>
+      <div id="history-current" class="requirement-readonly-grid" role="group" aria-label="Saved requirement values" hidden></div>
       <div class="history-edit-actions">
         <button type="button" id="edit-history" hidden>Edit</button>
         <button type="button" id="retry-history-edit" hidden>Retry checklist save</button>
@@ -235,11 +228,14 @@ PAGE = """<!doctype html>
       </div>
       <p id="history-comment-status" role="status" aria-live="polite"></p>
       <div id="history-comment-editor"></div>
-      <p class="notice">Showing saved records. Pending review controls remain beneath the matching checklist requirement.</p>
-      <p id="history-status" role="status" aria-live="polite"></p>
-      <div id="history-entries"></div>
+      <section id="history-section" aria-labelledby="history-section-heading">
+        <div class="history-section-title"><h3 id="history-section-heading">Update history</h3>
+          <button type="button" id="refresh-history">Refresh history</button></div>
+        <p id="history-status" role="status" aria-live="polite"></p>
+        <div id="history-entries"></div>
+      </section>
     </div>
-    <footer><button type="button" data-close-history>Close history</button></footer>
+    <footer><button type="button" data-close-history>Close</button></footer>
   </dialog>
   <section id="knowledge-sources" aria-labelledby="sources-heading" hidden>
     <h2 id="sources-heading">Manage licensing guidance</h2>

@@ -7,13 +7,14 @@
 .requirement-row.requirement-clickable:not(.editing):hover > td,
 .requirement-row.requirement-clickable:not(.editing):focus-within > td { background: #DCECF5; }
 #history-dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
-  padding: 0; margin: auto; border: 1px solid #cbd8df; border-radius: 12px;
+  padding: 0; margin: auto; border: 1px solid var(--requirement-divider); border-radius: 12px;
   background: white; color: #18313f; box-shadow: 0 24px 90px #12374740; }
 #history-dialog::backdrop { background: #18313f66; }
 #history-dialog[open] { display: flex; flex-direction: column; }
 #history-dialog header, #history-dialog footer { flex: none; padding: 18px 24px; }
-#history-dialog header { border-bottom: 1px solid #dce5ea; }
-#history-dialog footer { border-top: 1px solid #dce5ea; display: flex; justify-content: flex-end; }
+#history-dialog header { border-bottom: 1px solid var(--requirement-divider); }
+#history-dialog footer { border-top: 1px solid var(--requirement-divider); display: flex; justify-content: flex-end; }
+#history-dialog [hidden], .checklist-fields [hidden] { display: none !important; }
 #history-dialog h2 { margin: 0; }
 .history-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .history-close { border: 0; background: transparent; font-size: 25px; padding: 0 5px; }
@@ -21,26 +22,31 @@
 .history-filter { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .history-picker { flex: 1; min-width: 0; }
 .history-filter select { display: block; width: 100%; margin-top: 6px; }
+#history-requirement { min-height: 42px; padding: 8px 10px; border: 1px solid #B7C6D1; border-radius: 5px; background: white; color: inherit; }
 .history-body { padding: 20px 24px; overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
-#history-current { padding: 10px 16px; background: #eef5f8; border-radius: 6px; margin-bottom: 18px; }
-#history-current p { margin: 6px 0; }
-.history-entry { border: 1px solid #d6e1e7; border-radius: 8px; padding: 18px; margin: 0 0 18px; }
+#history-section { margin: 24px 0 0; padding: 24px 0 0; border: 0; border-top: 1px solid var(--requirement-divider); border-radius: 0; }
+.history-section-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.history-section-title h3 { margin: 0; }
+.history-section-title button { font-size: .875rem; }
+.history-entry { border: 1px solid var(--requirement-divider); border-radius: 8px; padding: 18px; margin: 0 0 16px; }
 .history-entry h3, .history-entry h4, .history-entry h5 { margin: 0 0 10px; }
 .history-entry blockquote { margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .history-comment-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
-#history-comment-editor textarea, .checklist-comment textarea, .review-comment textarea { width: 100%; box-sizing: border-box; }
+#history-comment-editor textarea, .review-comment textarea { width: 100%; box-sizing: border-box; }
 #history-comment-editor fieldset { min-width: 0; margin: 12px 0 18px; }
 #history-comment-status:empty { display: none; }
 #history-status:empty { display: none; }
 #history-edit-status:empty, .history-edit-actions:not(:has(button:not([hidden]))) { display: none; }
 .history-edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-#history-editor fieldset { margin: 12px 0 18px; min-width: 0; }
-#history-editor .checklist-edit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#history-editor input, #history-editor select { width: 100%; min-width: 0; box-sizing: border-box; }
+#history-editor fieldset { margin: 0; min-width: 0; }
+#history-editor legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+#history-comment-editor fieldset { padding: 18px; border: 1px solid var(--requirement-divider); border-radius: 8px; background: var(--requirement-form); }
+#history-comment-editor .actions { justify-content: flex-end; }
 @media (max-width: 600px) {
   #history-dialog header, #history-dialog footer, .history-body { padding: 16px; }
   .history-entry { padding: 14px; }
   .history-filter { align-items: stretch; }
   .history-picker { flex-basis: 100%; }
-  #history-editor .checklist-edit-grid { grid-template-columns: 1fr; }
+  .history-section-title { flex-wrap: wrap; }
 }

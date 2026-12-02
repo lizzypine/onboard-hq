@@ -89,7 +89,7 @@ def test_return_to_saved_status_is_a_correction_without_highlight(page, app_serv
     ).click()
     expect(reviewed_card(page)).to_contain_text("Approved with corrections")
     expect(reviewed_card(page)).to_contain_text("Proposed status: Completed")
-    expect(reviewed_card(page)).to_contain_text("Applied status: Scheduled")
+    expect(reviewed_card(page)).to_contain_text("Status: Scheduled (no change)")
     expect(drug_row(page)).to_contain_text("Scheduled")
 
 
@@ -129,7 +129,11 @@ def test_date_edits_set_clear_and_restore_comparison(
         button = "Approve with corrections"
     expect(drug_row(page)).to_contain_text("2026-11-20")
     drug_card(page).get_by_role("button", name=button, exact=True).click()
-    expect(reviewed_card(page)).to_contain_text("Applied date:")
+    expect(reviewed_card(page)).to_contain_text(
+        "Expected completion date: 2026-11-20 (no change)"
+        if edited == "restore"
+        else "Expected completion date: 2026-11-20 → " + expected
+    )
     expect(drug_row(page)).to_contain_text(expected)
     expect(drug_row(page)).to_contain_text("2026-11-30")
 

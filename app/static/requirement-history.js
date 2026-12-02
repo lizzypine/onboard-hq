@@ -1,10 +1,10 @@
 "use strict";
 
 import {historyEvents} from "./history-events.js?v=2";
-import {renderHistoryEntry} from "./history-render.js?v=2";
+import {renderHistoryEntry} from "./history-render.js?v=4";
 
 export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onEditorView, onRetry,
-  onComment, onCommentView, onCommentRetry, canSelect = () => true}) {
+  onComment, onCommentView, onCommentRetry, canSelect = () => true, onBeforeClose = () => true}) {
   const filter = dialog.querySelector("#history-requirement");
   const context = dialog.querySelector("#history-context");
   const current = dialog.querySelector("#history-current");
@@ -19,23 +19,31 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   const commentRetry = dialog.querySelector("#retry-history-comment");
   const commentNotice = dialog.querySelector("#history-comment-status");
   const commentHost = dialog.querySelector("#history-comment-editor");
+  const title = dialog.querySelector("#history-heading");
+  const footer = dialog.querySelector("footer");
   let provider = null, updates = [], edits = [], comments = [], selectedId = null, busy = false;
   let opener = null, openerId = null, openingProvider = null;
   let deferredFocus = null;
-  let editing = false, focusEdit = false;
+  let navigating = false, startingEditor = false;
 
   function syncEditor() {
-    const view = onEditorView(dialog.open ? selectedId : null, dialog.open ? editorHost : null);
-    if (editing && !view.editing && dialog.open) focusEdit = true;
-    editing = view.editing;
-    edit.hidden = !view.canEdit || view.editing;
+    let view = onEditorView(dialog.open ? selectedId : null, dialog.open ? editorHost : null);
+    let commentView = onCommentView(dialog.open ? selectedId : null, dialog.open ? commentHost : null);
+    if (dialog.open && !navigating && !startingEditor && view.canEdit && !view.mounted
+        && !view.blocked && !commentView.editing && !commentView.blocked) {
+      startingEditor = true;
+      try { onEdit(selectedId, {preserveFeedback: true}); } finally { startingEditor = false; }
+      view = onEditorView(selectedId, editorHost);
+      commentView = onCommentView(selectedId, commentHost);
+    }
+    current.hidden = selectedId === null || Boolean(view.mounted && !view.readOnly);
+    footer.hidden = Boolean(view.mounted || commentView.editing);
+    edit.hidden = !view.canEdit || view.mounted;
     edit.disabled = busy || view.blocked;
     editNotice.textContent = view.message;
     retry.hidden = !view.canRetry;
     retry.disabled = busy;
-    if (focusEdit && !edit.hidden && !edit.disabled) { edit.focus(); focusEdit = false; }
-    const commentView = onCommentView(dialog.open ? selectedId : null, dialog.open ? commentHost : null);
-    addComment.hidden = !commentView.canComment || commentView.editing || view.editing;
+    addComment.hidden = !commentView.canComment || commentView.editing || view.mounted;
     addComment.disabled = busy || commentView.blocked;
     commentRetry.hidden = !commentView.canRetry;
     commentRetry.disabled = busy;
@@ -58,14 +66,20 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
 
   function draw() {
     const requirement = provider.requirements.find(item => item.id === selectedId);
-    context.textContent = provider.name + " · " + (requirement?.name || "All requirements") + (provider.archived_at ? " · Archived" : "");
+    title.textContent = requirement ? "Edit requirement" : "Update history";
+    dialog.querySelector("#history-section-heading").textContent = requirement ? "Update history" : "Saved activity";
+    context.textContent = provider.name + (provider.archived_at ? " · Archived" : "");
     current.replaceChildren();
     current.hidden = !requirement;
     if (requirement) {
       for (const [label, value] of [["Status", requirement.status], ["Expected completion date", requirement.scheduled_date], ["Deadline", requirement.deadline]]) {
-        const item = document.createElement("p");
-        item.textContent = label + ": " + (value || "Not set");
-        current.append(item);
+        const item = document.createElement("label");
+        item.textContent = label;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.readOnly = true;
+        input.value = value || "Not set";
+        item.append(input); current.append(item);
       }
     }
     entries.replaceChildren();
@@ -75,12 +89,13 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
       empty.textContent = selectedId === null ? "No saved updates yet." : "No saved activity for this requirement.";
       entries.append(empty);
     }
-    events.forEach(entry => renderHistoryEntry(entries, entry));
+    events.forEach(entry => renderHistoryEntry(entries, entry, {showRequirement: selectedId === null}));
   }
 
   function open(requirementId = null, source = trigger) {
     if (!provider || busy || (requirementId !== null && !provider.requirements.some(item => item.id === requirementId))) return;
-    if (!canSelect(provider.id, requirementId)) return;
+    navigating = true;
+    try { if (!canSelect(provider.id, requirementId)) return; } finally { navigating = false; }
     selectedId = requirementId;
     filter.value = requirementId === null ? "" : String(requirementId);
     opener = source; openerId = requirementId; openingProvider = provider.id;
@@ -92,8 +107,17 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     dialog.querySelector(".history-body").scrollTop = 0;
   }
 
+  function requestClose() {
+    navigating = true;
+    try {
+      if (!onBeforeClose()) return;
+      dialog.close();
+    } finally { navigating = false; }
+  }
+
   trigger.addEventListener("click", () => open());
-  dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", () => dialog.close()));
+  dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", requestClose));
+  dialog.addEventListener("cancel", event => { event.preventDefault(); requestClose(); });
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Tab") return;
     const controls = [...dialog.querySelectorAll("button,select,input,textarea")].filter(node => !node.matches(":disabled") && node.getClientRects().length);
@@ -102,7 +126,6 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   dialog.addEventListener("close", () => {
-    focusEdit = false;
     syncEditor();
     if (provider?.id === openingProvider) {
       if (busy) deferredFocus = {source: opener, requirementId: openerId, providerId: openingProvider};
@@ -112,10 +135,12 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   });
   filter.addEventListener("change", () => {
     const nextId = filter.value === "" ? null : Number(filter.value);
-    if (!canSelect(provider.id, nextId)) { filter.value = selectedId === null ? "" : String(selectedId); return; }
+    navigating = true;
+    try {
+      if (!canSelect(provider.id, nextId)) { filter.value = selectedId === null ? "" : String(selectedId); return; }
+    } finally { navigating = false; }
     selectedId = nextId;
     draw();
-    focusEdit = false;
     syncEditor();
   });
   edit.addEventListener("click", () => onEdit(selectedId));
@@ -136,6 +161,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   return {
     open,
     syncEditor,
+    cancelEdit() { if (!dialog.open) return false; requestClose(); return true; },
     setBusy(value) {
       busy = value; syncControls();
       if (!busy && deferredFocus) {

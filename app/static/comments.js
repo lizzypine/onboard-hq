@@ -10,30 +10,40 @@ function text(parent, tag, value) {
 }
 
 export function setupComments({api, getProvider, getRole, setBusy, onSaved, canCompose = () => true,
-  onResolved = () => {}, onEditorFeedback = () => {}, onStatus = () => {}, onChange = () => {}}) {
+  onResolved = () => {}, onEditorFeedback = () => {}, onStatus = () => {}, onChange = () => {}, onCancel = () => false}) {
   let storage = null;
   try { storage = sessionStorage; } catch { /* Saving still works using the in-memory identity. */ }
   let pending = restoreComment(storage), draft = null, busy = false;
   let message = pending ? "A comment save needs confirmation. Retry the saved comment." : "";
+  let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;
   let selectedId = null, host = null;
   const fields = document.createElement("fieldset");
   fields.className = "comment-fields";
   text(fields, "legend", "Add a comment");
-  const label = text(fields, "label", "Comment");
+  const label = text(fields, "label", "Add a comment (optional)");
   const input = document.createElement("textarea");
   input.id = "requirement-comment";
   input.rows = 3;
-  input.placeholder = "Sent out to candidate";
+  input.placeholder = "Add context about this update…";
   label.htmlFor = input.id;
   fields.append(input);
-  text(fields, "p", "Comments record reported activity. They do not change saved status or dates.");
+  const help = text(fields, "p", "Your comment will be included in the update history.");
+  help.id = "requirement-comment-help";
+  input.setAttribute("aria-describedby", help.id);
   const actions = text(fields, "div", "");
-  actions.className = "actions";
-  const saveButton = text(actions, "button", "Save comment");
+  actions.className = "checklist-actions";
+  const unsaved = text(actions, "span", "");
+  unsaved.className = "checklist-unsaved";
+  unsaved.setAttribute("role", "status");
+  const buttons = text(actions, "div", "");
+  buttons.className = "checklist-buttons";
+  const saveButton = text(buttons, "button", "Save comment");
   saveButton.type = "button";
   saveButton.className = "primary";
-  const cancel = text(actions, "button", "Cancel");
+  const cancel = text(buttons, "button", "Cancel");
+  cancel.className = "checklist-cancel";
   cancel.type = "button";
+  buttons.prepend(cancel);
 
   function sync() {
     const count = [...input.value.trim()].length;
@@ -41,6 +51,8 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
     fields.disabled = busy || Boolean(pending);
     input.readOnly = Boolean(getProvider()?.archived_at);
     saveButton.disabled = busy || Boolean(pending) || input.readOnly || count === 0 || count > 2000;
+    unsaved.textContent = count ? "Unsaved changes" : "";
+    unsaved.hidden = !count || Boolean(pending);
     onChange();
   }
 
@@ -50,6 +62,17 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
     input.value = "";
     rememberComment(storage, null);
     fields.remove();
+  }
+
+  function discardDraft() {
+    if (pending) return false;
+    draft = null;
+    input.value = "";
+    fields.remove();
+    message = "";
+    messageContext = null;
+    sync();
+    return true;
   }
 
   function canSelect(providerId, requirementId = undefined) {
@@ -79,6 +102,7 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
       input.value = "";
     }
     message = "";
+    messageContext = {providerId: provider.id, requirementId};
     sync();
     input.focus();
   }
@@ -134,12 +158,14 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
     }
     pending = {providerId: provider.id, providerName: provider.name, requirementId,
       requirementName: requirement.name, role: getRole(), origin, body: {operation_id: crypto.randomUUID(), comment: value}};
+    messageContext = {providerId: provider.id, requirementId};
     rememberComment(storage, pending);
     return send();
   }
 
   function resolve(attempt) {
     clear();
+    messageContext = {providerId: attempt.providerId, requirementId: attempt.requirementId};
     message = "Comment saved. The checklist and history are up to date.";
     onResolved(attempt);
     if (attempt.origin === "checklist") onEditorFeedback(message, attempt.requirementId);
@@ -147,10 +173,13 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
 
   input.addEventListener("input", () => { if (draft) draft.text = input.value; sync(); });
   saveButton.addEventListener("click", () => { if (draft && !saveButton.disabled) save(draft.requirementId, input.value, "composer"); });
-  cancel.addEventListener("click", () => { if (!pending) { draft = null; input.value = ""; fields.remove(); message = ""; sync(); } });
+  cancel.addEventListener("click", () => { if (!onCancel()) discardDraft(); });
 
   return {
     start, save, canSelect,
+    discardDraft,
+    draftState: () => ({requirementId: draft?.requirementId ?? pending?.requirementId ?? null,
+      dirty: Boolean(draft?.text.trim()), pending: Boolean(pending)}),
     retry: () => send(true),
     hasDraft: () => Boolean(draft?.text.trim()),
     allowEditor() {
@@ -179,11 +208,12 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
       else fields.remove();
       const canComment = Boolean(provider && !provider.archived_at && provider.requirements.some(item => item.id === selectedId));
       const samePending = pending && provider?.id === pending.providerId && selectedId === pending.requirementId;
+      const currentMessage = messageContext?.providerId === provider?.id && messageContext?.requirementId === selectedId ? message : "";
       const feedback = pending && !samePending
         ? "A comment save needs confirmation for " + pending.providerName + " · " + pending.requirementName + ". Select that requirement to recover it."
         : pending && getRole() !== pending.role
           ? "Switch to simulated " + (pending.role === "manager" ? "Manager" : "Non-manager") + " to retry this comment."
-          : message;
+          : currentMessage;
       return {canComment, editing: Boolean(sameDraft && draft.origin === "composer"), blocked: busy || Boolean(pending),
         message: feedback, canRetry: canComment && samePending && getRole() === pending.role};
     }

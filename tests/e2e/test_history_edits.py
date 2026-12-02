@@ -21,7 +21,6 @@ def open_history_editor(page, server):
     load(page, server)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     dialog = open_item_history(page)
-    dialog.get_by_role("button", name="Edit", exact=True).click()
     return dialog, dialog.get_by_role("group", name="Edit Drug screening", exact=True)
 
 
@@ -47,10 +46,13 @@ def test_history_edit_saves_three_fields_and_retains_history_after_reload(
     group.get_by_label("Deadline", exact=True).fill("2026-12-02")
     saved = save_editor(page, group)
     expect(dialog).to_be_visible()
-    current = dialog.get_by_role("region", name="Current saved values")
-    expect(current).to_contain_text("Completed")
-    expect(current).to_contain_text("2026-12-01")
-    expect(current).to_contain_text("2026-12-02")
+    expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
+        "Completed"
+    )
+    expect(group.get_by_label("Expected completion date", exact=True)).to_have_value(
+        "2026-12-01"
+    )
+    expect(group.get_by_label("Deadline", exact=True)).to_have_value("2026-12-02")
     expect(
         dialog.get_by_role("article", name="Manager checklist edit: Drug screening")
     ).to_be_visible()
@@ -62,13 +64,12 @@ def test_history_edit_saves_three_fields_and_retains_history_after_reload(
     page.keyboard.press("Escape")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     dialog = open_item_history(page)
-    dialog.get_by_role("button", name="Edit", exact=True).click()
     group = editor(page)
     group.get_by_label("Expected completion date", exact=True).fill("")
     group.get_by_label("Deadline", exact=True).fill("")
     save_editor(page, group)
-    expect(current).to_contain_text("Expected completion date: Not set")
-    expect(current).to_contain_text("Deadline: Not set")
+    expect(group.get_by_label("Expected completion date", exact=True)).to_have_value("")
+    expect(group.get_by_label("Deadline", exact=True)).to_have_value("")
     assert len(read_edits(page, app_server, seeded_provider.id)) == 2
 
 
@@ -94,9 +95,13 @@ def test_history_cancel_invalid_date_keyboard_and_mobile(
         page.keyboard.press("Tab")
         assert dialog.evaluate("node => node.contains(document.activeElement)")
     dialog.screenshot(path=tmp_path / "history-editor-mobile.png")
+    page.once("dialog", lambda prompt: prompt.accept())
     group.get_by_role("button", name="Cancel", exact=True).click()
     expect(group).to_have_count(0)
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_focused()
+    expect(dialog).to_be_hidden()
+    expect(
+        row(page).get_by_role("button", name="Drug screening", exact=True)
+    ).to_be_focused()
     assert read_edits(page, app_server, seeded_provider.id) == []
 
 
@@ -112,10 +117,12 @@ def test_history_shows_saving_feedback_until_response_arrives(page, app_server):
     expect(group.get_by_role("combobox", name="Checklist status")).to_be_disabled()
     assert len(held) == 1
     held[0].continue_()
-    expect(group).to_have_count(0)
-    expect(dialog.get_by_role("region", name="Current saved values")).to_contain_text(
+    expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
         "Completed"
     )
+    expect(
+        group.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
 
 
 def test_history_edit_visibility_respects_role_archive_and_exact_selection(
@@ -132,7 +139,9 @@ def test_history_edit_visibility_respects_role_archive_and_exact_selection(
         r for r in seeded_provider.requirements if r.name == "Drug screening"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(requirement.id))
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_visible()
+    expect(
+        dialog.get_by_role("combobox", name="Checklist status", exact=True)
+    ).to_be_visible()
     page.keyboard.press("Escape")
     response = page.request.post(
         app_server.url + f"/providers/{seeded_provider.id}/archive", headers=MANAGER
@@ -158,7 +167,7 @@ def test_remote_archive_removes_open_history_editor(page, app_server, seeded_pro
     assert read_edits(page, app_server, seeded_provider.id) == []
 
 
-def test_history_shares_partial_draft_and_blocks_replacing_another_requirement(
+def test_history_shares_partial_draft_until_confirmed_discard(
     page, app_server, seeded_provider
 ):
     group = open_editor(page, app_server)
@@ -176,21 +185,24 @@ def test_history_shares_partial_draft_and_blocks_replacing_another_requirement(
     other = next(
         r for r in seeded_provider.requirements if r.name == "Hawaii dental license"
     )
+    selected = dialog.get_by_label("Requirement", exact=True).input_value()
+    page.once("dialog", lambda prompt: prompt.dismiss())
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_disabled()
-    expect(dialog).to_contain_text("Save or cancel the edit for Drug screening")
+    expect(dialog.get_by_label("Requirement", exact=True)).to_have_value(selected)
+    page.once("dialog", lambda prompt: prompt.dismiss())
     page.keyboard.press("Escape")
-    expect(group).to_be_visible()
+    expect(dialog).to_be_visible()
     assert date.evaluate("node => node.validity.badInput")
     expect(group.get_by_label("Deadline", exact=True)).to_have_value("2026-12-05")
+    page.once("dialog", lambda prompt: prompt.accept())
+    group.get_by_role("button", name="Cancel", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(group).to_have_count(0)
     expect(
         row(page, "Hawaii dental license").get_by_role(
             "button", name="Edit", exact=True
         )
-    ).to_be_disabled()
-    open_item_history(page)
-    group.get_by_role("button", name="Cancel", exact=True).click()
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_enabled()
+    ).to_be_enabled()
     assert read_edits(page, app_server, seeded_provider.id) == []
 
 
@@ -215,12 +227,13 @@ def test_history_stale_edit_preserves_other_manager_progress(
         dialog.get_by_role("button", name="Refresh history", exact=True).click()
     else:
         group.get_by_role("button", name="Save changes", exact=True).click()
-    expect(group).to_have_count(0)
-    expect(dialog.get_by_role("region", name="Current saved values")).to_contain_text(
+    expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
         "Incomplete"
     )
+    expect(
+        group.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
     expect(dialog.locator("#history-edit-status")).to_contain_text("changed")
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_enabled()
     assert len(read_edits(page, app_server, seeded_provider.id)) == 1
 
 
@@ -256,8 +269,9 @@ def test_conflict_with_failed_refresh_blocks_stale_editor_until_history_refresh(
     page.unroute(pattern)
     dialog = open_item_history(page)
     dialog.get_by_role("button", name="Refresh history", exact=True).click()
-    expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_enabled()
-    dialog.get_by_role("button", name="Edit", exact=True).click()
+    expect(
+        dialog.get_by_role("combobox", name="Checklist status", exact=True)
+    ).to_be_enabled()
     expect(editor(page).get_by_role("combobox", name="Checklist status")).to_have_value(
         "Incomplete"
     )
@@ -344,10 +358,12 @@ def test_history_save_recovery_keeps_original_identity(
     expect(retry).to_be_enabled()
     page.unroute(pattern, handler)
     retry.click()
-    expect(group).to_have_count(0)
-    expect(dialog.get_by_role("region", name="Current saved values")).to_contain_text(
+    expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
         "Completed"
     )
+    expect(
+        group.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
     expect(retry).to_be_hidden()
     assert len(attempts) == 2
     assert attempts[0] == attempts[1]

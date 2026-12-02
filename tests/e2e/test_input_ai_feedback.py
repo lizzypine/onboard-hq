@@ -94,8 +94,9 @@ def test_analysis_error_keeps_the_exact_original_update(page, app_server):
 
 
 @pytest.mark.parametrize("restore_submitted_value", [False, True])
+@pytest.mark.parametrize("entry", ["composer", "inline", "dialog"])
 def test_typing_comment_clears_only_an_untouched_confirmed_original(
-    page, app_server, restore_submitted_value
+    page, app_server, restore_submitted_value, entry
 ):
     load_dashboard(page, app_server)
     original = page.get_by_label("Original update")
@@ -110,8 +111,19 @@ def test_typing_comment_clears_only_an_untouched_confirmed_original(
     else:
         # Even identical text is a new draft when the user enters it again.
         original.fill(UPDATE)
-    _, group = open_composer(page)
-    group.get_by_label("Comment", exact=True).fill("A synthetic comment")
+    if entry == "composer":
+        _, group = open_composer(page)
+    else:
+        from tests.e2e.test_checklist_edits import row
+
+        page.get_by_label("Simulated role", exact=True).select_option("manager")
+        row(page).get_by_role(
+            "button", name="Edit" if entry == "inline" else "Drug screening", exact=True
+        ).click()
+        group = page.get_by_role("group", name="Edit Drug screening", exact=True)
+    group.get_by_label("Add a comment (optional)", exact=True).fill(
+        "A synthetic comment"
+    )
     expect(original).to_have_value("" if restore_submitted_value else UPDATE)
 
 

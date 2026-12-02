@@ -1,8 +1,8 @@
 "use strict";
 
-import {statusBadge, statusSelect} from "./statuses.js?v=2";
+import {statusBadge} from "./statuses.js?v=2";
+import {createChecklistEditor} from "./checklist-editor.js?v=1";
 import {orderChecklist} from "./checklist-order.js";
-import {addDateHelp} from "./date-help.js?v=4";
 import {inspectLegacyAttempt, legacyAttemptKey, recoverLegacyAttempt} from "./checklist-recovery.js?v=2";
 
 const pendingKey = "onboard-hq:pending-checklist-edit:v2";
@@ -36,16 +36,17 @@ function monitoringLabel(indicator) {
 
 export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvider, onHistory,
   onCommentSave, onNewStatusChoice, commentPending = () => false, canOpenEditor = () => true,
-  onEditorChange = () => {}, requirementDetails = () => null}) {
+  onEditorChange = () => {}, onEditorCancel = () => false, requirementDetails = () => null}) {
   const body = document.getElementById("requirements");
   const notice = document.getElementById("checklist-status");
   const retry = document.getElementById("retry-checklist");
   let provider = null, monitoring = null, options = [];
-  let busy = false, editId = null, draft = null, syncDraft = null;
+  let busy = false, editId = null, draft = null, syncDraft = null, editor = null;
   let needsRefresh = false;
   let editorRow = null, editorFields = null, editorCell = null, editorHost = null, hostRequirementId = null;
   let pending = restoreAttempt();
   let message = pending ? "A checklist save needs confirmation. Retry the saved attempt." : "";
+  let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;
 
   let legacyAttempt = null, legacyResult = null, legacyBusy = false, legacyMessage = "";
   try { legacyAttempt = inspectLegacyAttempt(sessionStorage); } catch { /* Keep current in-memory recovery available. */ }
@@ -112,6 +113,15 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     } catch { /* The current page still retains the operation identity. */ }
   }
 
+  function setMessage(value, requirementId = editId, providerId = provider?.id) {
+    message = value;
+    messageContext = {providerId, requirementId};
+  }
+
+  function messageMatches(requirementId) {
+    return messageContext?.providerId === provider?.id && messageContext?.requirementId === requirementId;
+  }
+
   function showNotice() {
     const sameProvider = pending && provider?.id === pending.providerId;
     notice.textContent = pending && !sameProvider
@@ -144,7 +154,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     editorRow.hidden = Boolean(inHistory);
   }
 
-  function startEdit(requirementId) {
+  function startEdit(requirementId, {preserveFeedback = false} = {}) {
     if (busy || needsRefresh || pending || !provider || provider.archived_at || roleSelect.value !== "manager"
         || (editId !== null && editId !== requirementId)) return;
     if (!canOpenEditor()) return;
@@ -153,16 +163,16 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     if (editId === null) {
       editId = requirementId;
       draft = {status: requirement.status, scheduled_date: requirement.scheduled_date, deadline: requirement.deadline, comment: null};
-      message = "";
+      if (!preserveFeedback || !messageMatches(requirementId)) setMessage("", requirementId);
       draw();
     }
-    editorFields.querySelector("select").focus();
+    editor.focus();
   }
 
   async function sendAttempt() {
     if (busy || !pending || provider?.id !== pending.providerId || provider.archived_at || roleSelect.value !== "manager") return;
     const attempt = pending;
-    message = "Saving checklist changes…";
+    setMessage("Saving checklist changes…", attempt.requirementId, attempt.providerId);
     setBusy(true);
     showNotice();
     try {
@@ -172,19 +182,24 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       attempt.confirmed = true;
       remember();
       await onSaved();
-      message = "Checklist changes saved. The checklist and history are up to date.";
+      setMessage("Checklist changes saved. The checklist and history are up to date.", attempt.requirementId, attempt.providerId);
     } catch (error) {
-      if (attempt.confirmed) message = "Checklist changes saved, but the view could not refresh. Use Refresh data or Retry checklist save.";
-      else if (!error.status || error.status >= 500) message = "The checklist save could not be confirmed. Retry checklist save to recover the same attempt.";
+      if (attempt.confirmed) setMessage("Checklist changes saved, but the view could not refresh. Use Refresh data or Retry checklist save.", attempt.requirementId, attempt.providerId);
+      else if (!error.status || error.status >= 500) setMessage("The checklist save could not be confirmed. Retry checklist save to recover the same attempt.", attempt.requirementId, attempt.providerId);
       else {
         pending = null;
         remember();
-        message = error.message;
+        setMessage(error.message, attempt.requirementId, attempt.providerId);
         if (error.status === 409) {
-          editId = null; draft = null; needsRefresh = true;
+          const current = provider.requirements.find(item => item.id === attempt.requirementId);
+          if (current && draft?.comment) {
+            draft = {status: current.status, scheduled_date: current.scheduled_date, deadline: current.deadline, comment: draft.comment};
+          } else { editId = null; draft = null; }
+          needsRefresh = true;
           draw();
           try { await onSaved(); } catch {
-            message = error.message + " Refresh history or Refresh data before editing again.";
+            setMessage(error.message + (draft?.comment ? " Your comment is retained for reading or copying." : "")
+              + " Refresh history or Refresh data before editing again.", attempt.requirementId, attempt.providerId);
           }
         }
       }
@@ -196,74 +211,32 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     row.after(editorRow);
     const cell = text(editorRow, "td", "");
     cell.colSpan = 6;
-    const fields = text(cell, "fieldset", "", "checklist-fields");
-    editorFields = fields; editorCell = cell;
-    text(fields, "legend", "Edit " + requirement.name);
-    const grid = text(fields, "div", "", "checklist-edit-grid");
-    const inputs = {};
-    for (const [field, label] of [["status", "Status"], ["scheduled_date", "Expected completion date"], ["deadline", "Deadline"]]) {
-      const wrapper = text(grid, field === "scheduled_date" ? "div" : "label", field === "scheduled_date" ? "" : label);
-      if (field === "scheduled_date") {
-        const heading = text(wrapper, "div", "", "date-field-heading");
-        text(heading, "label", label).htmlFor = "checklist-scheduled-date";
-        addDateHelp(heading);
-      }
-      const input = field === "status" ? statusSelect({label: "Checklist status", choices, value: draft[field],
-        onCreate: onNewStatusChoice ? select => onNewStatusChoice({select, requirementId: requirement.id}) : undefined}) : document.createElement("input");
-      if (field === "status") input.dataset.requirementId = requirement.id;
-      if (field !== "status") { input.type = "date"; input.value = draft[field] || ""; input.setAttribute("aria-label", label); }
-      if (field === "scheduled_date") input.id = "checklist-scheduled-date";
-      wrapper.append(input);
-      const change = text(wrapper, "span", "", "manual-change-label");
-      inputs[field] = {input, wrapper, change};
-      input.addEventListener("input", () => { draft[field] = input.value || null; syncDraft(); });
-      input.addEventListener("change", () => { draft[field] = input.value || null; syncDraft(); });
-    }
-    const commentLabel = text(fields, "label", "Comment (optional)", "checklist-comment");
-    const comment = document.createElement("textarea");
-    comment.rows = 3;
-    comment.placeholder = "Sent out to candidate";
-    comment.value = draft.comment || "";
-    commentLabel.append(comment);
-    comment.addEventListener("input", () => { draft.comment = comment.value.trim() || null; syncDraft(); });
-    const actions = text(fields, "div", "", "actions");
-    const save = text(actions, "button", "Save changes", "primary");
-    save.type = "button";
-    save.addEventListener("click", async () => {
-      if (save.disabled || busy || pending) return;
-      const valuesChanged = ["status", "scheduled_date", "deadline"].some(field => draft[field] !== requirement[field]);
-      if (!valuesChanged) {
-        if (await onCommentSave(requirement.id, draft.comment)) {
-          editId = null; draft = null; draw();
+    editorCell = cell;
+    editor = createChecklistEditor({requirement, choices, draft, onNewStatusChoice,
+      onChange: onEditorChange,
+      onCancel: () => {
+        if (editorHost && onEditorCancel()) return;
+        editId = null; draft = null; draw();
+      },
+      onSave: async () => {
+        if (busy || pending) return;
+        const valuesChanged = ["status", "scheduled_date", "deadline"].some(field => draft[field] !== requirement[field]);
+        if (!valuesChanged) {
+          const submittedDraft = draft;
+          if (await onCommentSave(requirement.id, draft.comment) && draft === submittedDraft) {
+            editId = null; draft = null; draw();
+          }
+          return;
         }
-        return;
+        pending = {providerId: provider.id, providerName: provider.name, requirementId: requirement.id, confirmed: false,
+          body: {operation_id: crypto.randomUUID(), expected_version: requirement.version, ...draft}};
+        remember();
+        sendAttempt();
       }
-      pending = {providerId: provider.id, providerName: provider.name, requirementId: requirement.id, confirmed: false,
-        body: {operation_id: crypto.randomUUID(), expected_version: requirement.version, ...draft}};
-      remember();
-      sendAttempt();
     });
-    const cancel = text(actions, "button", "Cancel");
-    cancel.type = "button";
-    cancel.addEventListener("click", () => { editId = null; draft = null; draw(); });
-    syncDraft = () => {
-      let changed = false, valid = true;
-      for (const [field, item] of Object.entries(inputs)) {
-        const edited = (item.input.value || null) !== (requirement[field] || null);
-        changed ||= edited;
-        valid &&= item.input.checkValidity();
-        item.input.disabled = Boolean(pending) || commentPending() || Boolean(provider?.archived_at);
-        item.wrapper.classList.toggle("manual-change", edited);
-        item.change.textContent = !item.input.checkValidity() ? "Enter a complete valid date." : edited ? "Will change" : "Unchanged";
-      }
-      const count = [...comment.value.trim()].length;
-      comment.setCustomValidity(count > 2000 ? "Use 2,000 characters or fewer." : "");
-      comment.disabled = Boolean(pending) || commentPending();
-      comment.readOnly = Boolean(provider?.archived_at);
-      cancel.disabled = Boolean(pending) || commentPending();
-      save.textContent = !changed && count ? "Save comment" : "Save changes";
-      save.disabled = busy || Boolean(pending) || commentPending() || Boolean(provider?.archived_at) || !valid || count > 2000 || (!changed && !count);
-    };
+    editorFields = editor.element;
+    cell.append(editorFields);
+    syncDraft = () => editor.sync({busy, pending: Boolean(pending) || commentPending(), archived: Boolean(provider?.archived_at), blocked: needsRefresh});
   }
 
   function renderRequirementDetails(row, requirement, actionHidden) {
@@ -291,7 +264,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     const preservedSync = syncDraft;
     if (!preservedEditor) {
       editorFields?.remove();
-      editorRow = null; editorFields = null; editorCell = null;
+      editorRow = null; editorFields = null; editorCell = null; editor = null;
     }
     body.replaceChildren();
     syncDraft = null;
@@ -346,6 +319,12 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
   return {
     recoverLegacy,
     startEdit,
+    draftState: () => ({requirementId: editId, dirty: Boolean(editor?.isDirty()), pending: Boolean(pending) || commentPending()}),
+    discardDraft() {
+      if (pending || commentPending()) return false;
+      editId = null; draft = null; draw();
+      return true;
+    },
     retrySave: sendAttempt,
     setEditorHost(requirementId, host) {
       hostRequirementId = requirementId; editorHost = host;
@@ -354,7 +333,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         && provider.requirements.some(item => item.id === requirementId));
       const other = editId !== null && editId !== requirementId
         ? provider?.requirements.find(item => item.id === editId) : null;
-      let feedback = notice.textContent;
+      let feedback = messageMatches(requirementId) || (pending && pending.providerId !== provider?.id) ? notice.textContent : "";
       if (pending && provider && pending.providerId === provider.id && pending.requirementId !== requirementId) {
         const name = provider.requirements.find(item => item.id === pending.requirementId)?.name || "the requirement with the unconfirmed save";
         feedback = "Select " + name + " to recover the checklist save before editing another requirement.";
@@ -362,8 +341,11 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         feedback = "Save or cancel the edit for " + other.name + " before editing another requirement.";
       }
       return {canEdit, editing: canEdit && editId === requirementId,
+        mounted: editId !== null && editId === requirementId && Boolean(editorFields),
+        readOnly: Boolean(provider?.archived_at || needsRefresh),
+        dirty: editId === requirementId && Boolean(editor?.isDirty()),
         blocked: busy || needsRefresh || Boolean(pending) || Boolean(other),
-        message: canEdit ? feedback : "",
+        message: feedback,
         canRetry: canEdit && !retry.hidden && pending?.requirementId === requirementId};
     },
     refreshRequirementDetails() {
@@ -381,19 +363,23 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       const preservedEditor = unchanged ? editorRow : null;
       const retainedComment = !pending?.confirmed && provider?.id === nextProvider?.id && previous && next && draft?.comment;
       if (previous && !unchanged && provider?.id === nextProvider?.id && !pending?.confirmed) {
-        message = "The checklist changed. Reopen Edit to use the current saved values.";
+        setMessage("The checklist changed. Review the current saved values before editing.", previous.id, provider.id);
       }
       if (!preservedEditor) {
         if (retainedComment) {
           draft = {status: next.status, scheduled_date: next.scheduled_date, deadline: next.deadline, comment: retainedComment};
-          message = nextProvider.archived_at
+          setMessage(nextProvider.archived_at
             ? "The provider is archived. Your comment is retained for reading or copying; Cancel discards it."
-            : "The checklist changed. Your comment is retained; review the refreshed saved values before saving.";
+            : "The checklist changed. Your comment is retained; review the refreshed saved values before saving.", next.id, nextProvider.id);
         } else { editId = null; draft = null; }
       }
       provider = nextProvider;
       monitoring = nextMonitoring;
       options = nextOptions;
+      if (preservedEditor) {
+        const choices = options.find(item => item.requirement_id === editId);
+        editor.setChoices(choices?.statuses || [next.status], choices?.status_aliases || {});
+      }
       draw(preservedEditor);
     },
     setBusy(value) { busy = value; syncControls(); },
@@ -407,7 +393,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       }
     },
     commentFeedback(value, requirementId) {
-      if (editId === requirementId || editId === null) { message = value; syncControls(); }
+      if (editId === requirementId || editId === null) { setMessage(value, requirementId); syncControls(); }
     },
     syncRole() { editId = null; draft = null; draw(); },
     onSnapshotLoaded(edits = []) {
@@ -417,10 +403,13 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         legacyMessage = "This older checklist save was already saved. The current checklist and history are loaded.";
         renderLegacy();
       }
-      if (pending?.confirmed && provider?.id === pending.providerId) {
+      if (pending?.confirmed && provider?.id === pending.providerId
+          && edits.some(event => event.operation_id === pending.body.operation_id && event.requirement_id === pending.requirementId)) {
+        const resolvedId = pending.requirementId;
         pending = null;
         remember();
-        message = "Checklist changes saved. The checklist and history are up to date.";
+        if (editId === resolvedId) { editId = null; draft = null; }
+        setMessage("Checklist changes saved. The checklist and history are up to date.", resolvedId);
         draw();
       }
     }
