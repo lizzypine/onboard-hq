@@ -1,8 +1,11 @@
 .checklist-heading-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .requirement-history-trigger { font: inherit; text-align: left; padding: 0; border: 0;
-  background: transparent; color: #175e78; text-decoration: underline; text-underline-offset: 3px; }
-.requirement-history-trigger:hover:not(:disabled) { color: #103e50; background: transparent; }
+  display: block; width: 100%; background: transparent; color: inherit; font-weight: 600; text-decoration: none; user-select: text; }
+.requirement-history-trigger:hover:not(:disabled) { color: inherit; background: transparent; }
 .requirement-history-trigger:focus-visible { outline: 2px solid #237d9e; outline-offset: 4px; }
+.requirement-row.requirement-clickable { cursor: pointer; }
+.requirement-row.requirement-clickable:hover > td,
+.requirement-row.requirement-clickable:focus-within > td { background: #eaf3f8; }
 #history-dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
   padding: 0; margin: auto; border: 1px solid #cbd8df; border-radius: 12px;
   background: white; color: #18313f; box-shadow: 0 24px 90px #12374740; }
@@ -24,7 +27,6 @@
 .history-entry { border: 1px solid #d6e1e7; border-radius: 8px; padding: 18px; margin: 0 0 18px; }
 .history-entry h3, .history-entry h4, .history-entry h5 { margin: 0 0 10px; }
 .history-entry blockquote { margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.requirement-comment-trigger { display: block; margin-top: 8px; font-size: 0.9rem; }
 .history-comment-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
 #history-comment-editor textarea, .checklist-comment textarea, .review-comment textarea { width: 100%; box-sizing: border-box; }
 #history-comment-editor fieldset { min-width: 0; margin: 12px 0 18px; }

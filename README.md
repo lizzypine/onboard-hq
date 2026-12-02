@@ -301,7 +301,7 @@ the retry cannot reapply changes over later progress. A confirmed save with a fa
 view refresh says it was saved; **Refresh data** or retry loads the saved state.
 Manual saves appear alongside updates and review decisions in newest-first history.
 
-Use **Add comment** on a checklist requirement to record administrative activity
+Click a requirement item to open its details, then use **Add comment** to record administrative activity
 such as "Sent out to candidate". Both simulated roles can save comments on active
 providers. Comments appear in that requirement's history and persist after reload;
 they never change statuses, dates, versions, or monitoring counts. Close and reopen

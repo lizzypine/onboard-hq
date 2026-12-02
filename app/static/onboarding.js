@@ -2,8 +2,8 @@
 
 import {renderReviewControls} from "./review.js?v=6";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=12";
-import {setupRequirementHistory} from "./requirement-history.js?v=3";
+import {setupChecklist} from "./checklist.js?v=13";
+import {setupRequirementHistory} from "./requirement-history.js?v=4";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=2";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
@@ -325,7 +325,7 @@ requirementHistory = setupRequirementHistory({dialog: document.getElementById("h
   onCommentRetry: () => comments.retry(), canSelect: (providerId, id) => comments.canSelect(providerId, id)});
 checklist = setupChecklist({api, roleSelect, setBusy, onSaved: loadState,
   onEditorChange: () => requirementHistory.syncEditor(),
-  onHistory: (requirement, opener, compose) => requirementHistory.open(requirement.id, opener, compose),
+  onHistory: (requirement, opener) => requirementHistory.open(requirement.id, opener),
   onCommentSave: (id, comment) => comments.save(id, comment), commentPending: () => comments.isPending(),
   onNewStatusChoice: context => statusChoices.choose(context),
   canOpenEditor: () => comments.allowEditor(),
