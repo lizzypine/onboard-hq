@@ -9,7 +9,6 @@ from openai import APIError
 from pydantic import ValidationError
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.models import Model
-from pydantic_ai.usage import UsageLimits
 
 from app.database import DatabaseUnavailable
 from app.embeddings import EmbeddingClient, EmbeddingUnavailable, validate_vectors
@@ -17,6 +16,9 @@ from app.generation import AgentConfigurationError
 from app.knowledge_models import CorpusSnapshot
 from app.qa_agent import QAAgentFactory
 from app.qa_context import QuestionCapture
+from app.qa_delivery import AnswerSink
+from app.qa_diagnostics import Stage, log_failure
+from app.qa_generation import generate_licensing
 from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
 from app.repository.qa import QARepository
 from app.rules.knowledge import JURISDICTION, KnowledgeConflict, require_space
@@ -92,11 +94,12 @@ async def ask_question(
     embeddings: EmbeddingClient,
     agent_factory: QAAgentFactory,
     clock: QAClock,
+    publish: AnswerSink | None = None,
 ) -> QuestionAnswer:
     as_of = clock()
     capture = await repo.capture(request, as_of)
     return await answer_captured(
-        repo, request, capture, embeddings, agent_factory, clock
+        repo, request, capture, embeddings, agent_factory, clock, publish
     )
 
 
@@ -107,6 +110,7 @@ async def answer_captured(
     embeddings: EmbeddingClient,
     agent_factory: QAAgentFactory,
     clock: QAClock,
+    publish: AnswerSink | None = None,
 ) -> QuestionAnswer:
     """Answer a licensing request using its request-local captured evidence."""
     as_of = capture.as_of
@@ -124,21 +128,25 @@ async def answer_captured(
         )
 
     generation_model = None
+    stage: Stage = "retrieval"
     try:
         corpus, retrieved = await _retrieval(
             repo, capture, request.question, embeddings
         )
         if not retrieved:
             raise EmbeddingUnavailable("Published guidance has no index evidence.")
+        stage = "generation"
         agent = agent_factory()
         if isinstance(agent.model, Model):
             generation_model = agent.model.model_name
         async with timeout(45):
-            result = await agent.run(
+            draft = await generate_licensing(
+                agent,
                 _prompt(request, capture, corpus, retrieved, as_of),
-                usage_limits=UsageLimits(request_limit=1),
+                capture,
+                generation_model,
+                publish,
             )
-        draft = result.output
         validate_answer(draft, retrieved)
     except (
         AgentConfigurationError,
@@ -150,6 +158,7 @@ async def answer_captured(
         KnowledgeConflict,
         TimeoutError,
         ValidationError,
-    ):
+    ) as error:
+        log_failure(stage, error)
         draft = None
     return await repo.finalize(capture, draft, generation_model, clock())

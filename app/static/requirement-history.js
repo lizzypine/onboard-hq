@@ -127,6 +127,26 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   trigger.addEventListener("click", () => open());
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", requestClose));
   dialog.addEventListener("cancel", event => { event.preventDefault(); requestClose(); });
+  let backdropStart = false, backdropClick = false;
+  function outside(event) {
+    const bounds = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right
+      || event.clientY < bounds.top || event.clientY > bounds.bottom);
+  }
+  dialog.addEventListener("pointerdown", event => {
+    backdropStart = event.isPrimary && event.button === 0 && outside(event);
+    backdropClick = false;
+  });
+  dialog.addEventListener("pointerup", event => {
+    backdropClick = backdropStart && outside(event);
+    backdropStart = false;
+  });
+  dialog.addEventListener("pointercancel", () => { backdropStart = false; backdropClick = false; });
+  dialog.addEventListener("click", event => {
+    const dismiss = backdropClick && outside(event);
+    backdropClick = false;
+    if (dismiss) requestClose();
+  });
   function availableForTab(node) {
     if (node.matches(":disabled") || !node.getClientRects().length) return false;
     for (let parent = node.parentElement; parent && parent !== dialog; parent = parent.parentElement) {

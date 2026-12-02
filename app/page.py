@@ -108,7 +108,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/knowledge.css?v=3">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=8">
-  <script src="/static/onboarding.js?v=17" type="module"></script>
+  <script src="/static/onboarding.js?v=18" type="module"></script>
 </head>
 <body data-demo-role="proposer">
 <main>

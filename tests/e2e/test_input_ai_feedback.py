@@ -3,7 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.test_ask_ai import load_dashboard, open_ask, send
+from tests.e2e.test_ask_ai import answer_payload, load_dashboard, open_ask, send
 from tests.e2e.test_ask_ai_progress import PROGRESS_QUESTION
 from tests.e2e.test_comments import open_composer
 
@@ -213,10 +213,34 @@ def test_planner_only_result_preserves_its_outcome_and_ai_label(page, app_server
     dialog = open_ask(page, app_server)
     with page.expect_response("**/qa/ask") as answered:
         send(dialog, "Which DEA forms are used?")
-    result = answered.value.json()
+    result = answer_payload(answered.value)
     assert result["evidence_scope"] == "licensing"
     assert result["generation_model"] is None
     expect(
         dialog.get_by_text("Cannot answer from the available information", exact=True)
     ).to_be_visible()
+    expect(dialog.get_by_text(AI_LABEL, exact=True)).to_be_visible()
+
+
+def test_licensing_answer_uses_answer_time_without_question_capture_copy(
+    page, app_server
+):
+    dialog = open_ask(page, app_server)
+    send(dialog, "Which DEA forms are used?")
+    expect(
+        dialog.get_by_text("Cannot answer from the available information", exact=True)
+    ).to_be_visible()
+    expect(dialog.locator("#ask-answer")).not_to_contain_text("Question captured")
+    expect(dialog.locator("#ask-answer")).to_contain_text("Answered ")
+
+
+def test_completed_result_is_labelled_even_without_model_metadata(page, app_server):
+    dialog = open_ask(page, app_server)
+    page.evaluate("""async () => {
+        const {renderAnswer} = await import('/static/ask-ai-answer.js?v=3');
+        renderAnswer(document.getElementById('ask-answer'), {
+            outcome: 'cannot_answer', claims: [], question: 'Synthetic question',
+            explanation: 'No reviewed guidance applies.'
+        }, {});
+    }""")
     expect(dialog.get_by_text(AI_LABEL, exact=True)).to_be_visible()

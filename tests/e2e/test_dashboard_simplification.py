@@ -115,7 +115,9 @@ def test_active_answer_renders_freshness_warning_beside_captured_quote(
     def changed_while_answering(route):
         # Keep the complete real answer/citations. Exercise the renderer's
         # freshness boundary; backend concurrency tests establish these flags.
-        response = route.fetch()
+        response = route.fetch(
+            headers={**route.request.headers, "accept": "application/json"}
+        )
         assert response.ok
         answer = response.json()
         if scope == "licensing":

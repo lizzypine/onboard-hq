@@ -1,6 +1,7 @@
 "use strict";
 
-import {renderAnswer} from "./ask-ai-answer.js?v=3";
+import {renderAnswer} from "./ask-ai-answer.js?v=4";
+import {askStream} from "./ask-stream.js";
 import {setupAskHelp} from "./ask-help.js";
 import {setupAskWaiting} from "./ask-waiting.js";
 import {byId} from "./knowledge-ui.js";
@@ -27,7 +28,8 @@ export function setupAskAI({api, getProvider, getRole}) {
     send.disabled = Boolean(view?.sending) || !question.value.trim();
   }
 
-  function clearQuestion() {
+  function clearQuestion(context = view) {
+    context?.controller?.abort();
     waiting.stop();
     question.value = "";
     answer.replaceChildren();
@@ -45,12 +47,20 @@ export function setupAskAI({api, getProvider, getRole}) {
       requirement_id: null, question: wording, mode: "unified"
     };
     context.sending = true;
+    context.controller = new AbortController();
     answer.replaceChildren();
     status.textContent = "";
     waiting.start(body);
     syncControls();
     try {
-      const result = await api("/qa/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      const result = await askStream(body, {
+        signal: context.controller.signal,
+        onSection(result) {
+          if (!current(context)) return;
+          waiting.showingAnswer();
+          renderAnswer(answer, result, {api, getRole, pending: true});
+        }
+      });
       if (!current(context)) return;
       waiting.stop();
       if (result.provider_id !== body.provider_id || result.request_id !== body.request_id) {
@@ -62,8 +72,9 @@ export function setupAskAI({api, getProvider, getRole}) {
     } catch (error) {
       if (!current(context)) return;
       waiting.stop();
+      answer.replaceChildren();
       status.textContent = error.status && error.status < 500 ? error.message
-        : "Service unavailable. This answer could not be received. Please ask again.";
+        : "Service unavailable. This answer could not be completed. Please ask again.";
     } finally {
       context.sending = false;
       if (current(context)) syncControls();
@@ -86,7 +97,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   function close() {
     const context = view;
     view = null;
-    clearQuestion();
+    clearQuestion(context);
     dialog.close();
     if (context && getProvider()?.id === context.provider.id) trigger.focus();
   }
@@ -96,8 +107,9 @@ export function setupAskAI({api, getProvider, getRole}) {
   dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
+    const context = view;
     view = null;
-    clearQuestion();
+    clearQuestion(context);
   });
   question.addEventListener("input", syncControls);
   for (const example of dialog.querySelectorAll(".knowledge-examples button")) {
@@ -107,10 +119,11 @@ export function setupAskAI({api, getProvider, getRole}) {
   return {
     syncProvider(provider) {
       if (selection?.id === provider?.id) return;
+      const context = view;
       view = null;
       if (dialog.open) dialog.close();
       selection = provider;
-      clearQuestion();
+      clearQuestion(context);
     },
     setBusy(value) { busy = value; syncControls(); },
     open

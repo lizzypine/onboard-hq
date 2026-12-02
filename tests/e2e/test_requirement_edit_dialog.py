@@ -78,7 +78,7 @@ def test_form_first_hierarchy_and_original_values_replace_redundant_content(
     ).to_be_visible()
 
 
-@pytest.mark.parametrize("route", ["close", "escape", "cancel"])
+@pytest.mark.parametrize("route", ["close", "escape", "cancel", "backdrop"])
 @pytest.mark.parametrize("discard", [False, True])
 def test_every_modal_close_route_confirms_dirty_changes_without_writing(
     page, app_server, seeded_provider, route, discard
@@ -97,6 +97,8 @@ def test_every_modal_close_route_confirms_dirty_changes_without_writing(
         dialog.locator(".history-close").click()
     elif route == "escape":
         page.keyboard.press("Escape")
+    elif route == "backdrop":
+        page.mouse.click(2, 2)
     else:
         group.get_by_role("button", name="Cancel", exact=True).click()
     assert len(prompts) == 1 and "unsaved changes" in prompts[0].lower()
@@ -161,7 +163,7 @@ def test_requirement_switch_protects_partial_invalid_dates_then_discards_on_cons
     assert read_edits(page, app_server, seeded_provider.id) == []
 
 
-@pytest.mark.parametrize("route", ["escape", "cancel"])
+@pytest.mark.parametrize("route", ["escape", "cancel", "backdrop"])
 def test_nonmanager_readonly_values_and_comment_draft_use_the_same_close_guard(
     page, app_server, route
 ):
@@ -178,6 +180,8 @@ def test_nonmanager_readonly_values_and_comment_draft_use_the_same_close_guard(
     page.once("dialog", lambda prompt: prompt.dismiss())
     if route == "escape":
         page.keyboard.press("Escape")
+    elif route == "backdrop":
+        page.mouse.click(2, 2)
     else:
         dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_be_visible()
@@ -185,6 +189,8 @@ def test_nonmanager_readonly_values_and_comment_draft_use_the_same_close_guard(
     page.once("dialog", lambda prompt: prompt.accept())
     if route == "escape":
         page.keyboard.press("Escape")
+    elif route == "backdrop":
+        page.mouse.click(2, 2)
     else:
         dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_be_hidden()
@@ -261,8 +267,9 @@ def test_comment_validation_and_revert_do_not_allow_empty_or_invalid_saves(
 
 
 @pytest.mark.parametrize("kind", ["edit", "comment"])
+@pytest.mark.parametrize("close_route", ["escape", "backdrop"])
 def test_frozen_save_survives_modal_close_without_discard_or_new_identity(
-    page, app_server, seeded_provider, kind
+    page, app_server, seeded_provider, kind, close_route
 ):
     dialog, group = open_edit(page, app_server)
     suffix = "/edits" if kind == "edit" else "/comments"
@@ -302,7 +309,10 @@ def test_frozen_save_survives_modal_close_without_discard_or_new_identity(
     expect(feedback).to_contain_text("could not be confirmed")
     frozen = page.evaluate("key => sessionStorage.getItem(key)", key)
     assert frozen
-    page.keyboard.press("Escape")
+    if close_route == "backdrop":
+        page.mouse.click(2, 2)
+    else:
+        page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     assert page.evaluate("key => sessionStorage.getItem(key)", key) == frozen
     row(page, "Hawaii dental license").get_by_role(
@@ -608,3 +618,22 @@ def test_refresh_updates_status_vocabulary_without_replacing_partial_date_or_com
     expect(
         group.get_by_role("button", name="Save changes", exact=True)
     ).to_be_disabled()
+
+
+def test_backdrop_dismissal_ignores_inside_clicks_and_drags(page, app_server):
+    dialog, _group = open_edit(page, app_server)
+    dialog.locator("#history-heading").click()
+    expect(dialog).to_be_visible()
+    box = dialog.bounding_box()
+    page.mouse.move(box["x"] + 20, box["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(2, 2)
+    page.mouse.up()
+    expect(dialog).to_be_visible()
+    page.mouse.click(2, 2)
+    expect(dialog).to_be_hidden()
+    expect(
+        row(page, "Hawaii dental license").get_by_role(
+            "button", name="Hawaii dental license", exact=True
+        )
+    ).to_be_focused()

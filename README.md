@@ -25,6 +25,10 @@ Do not commit credentials. Start the development server with:
 uv run --env-file .env fastapi dev app/main.py
 ```
 
+Changing `.env` does not change the environment of an existing Docker container.
+Recreate the local container with `--env-file .env` after changing the gateway URL;
+a restart alone retains the old URL. Keep credentials in `.env`.
+
 The HTML shell loads without configuration. Provider data requires a migrated
 database with configured type templates (the explicit development seed supplies
 the synthetic Dentist templates); analysis also requires the model settings. Automated tests use
@@ -75,9 +79,11 @@ The role switch is simulated, not real sign-in or access control.
 
 Use **Ask AI** at the bottom right to ask about the selected provider's onboarding
 progress or licensing requirements. The adjacent **?** explains the feature on
-hover, keyboard focus, or tap. Current and historical AI results are labeled
-**AI-generated answer**. During a request, animated waiting feedback and elapsed
-seconds show that work is ongoing, without simulated percentages. The animation
+hover, keyboard focus, or tap. Results are labeled **AI-generated answer**.
+Checked sections appear as they become ready, with **Answer in progress** until
+final validation and freshness checks finish. Licensing policy and its exceptions
+arrive together after the complete policy draft is checked. During a request, animated waiting
+feedback and elapsed seconds show that work is ongoing, without simulated percentages. The animation
 respects reduced-motion preferences. Answers cite saved checklist/history evidence and
 approved licensing sources. They do not save checklist changes. A person or team
 is mentioned only with explicit saved handoff evidence; submitting an update does
@@ -95,7 +101,8 @@ The **Edit requirement** dialog opens its shared status/date editor immediately,
 with update history underneath. Modified fields show their previous saved values;
 **Save changes** becomes available for valid changes. Closing, pressing Escape,
 choosing modal **Cancel**, or switching requirements warns before discarding an
-unsaved draft. Decline to keep editing. A successful save leaves fresh saved
+unsaved draft. Clicking outside the dialog uses the same close guard; dragging
+from inside onto the backdrop keeps it open. Decline to keep editing. A successful save leaves fresh saved
 values in the form, with the new activity in its history.
 Archived providers remain viewable. If a save cannot be confirmed, use **Retry
 checklist save** to recover the original attempt without duplicating history.
@@ -200,6 +207,12 @@ or archived provider. Questions can use approved licensing guidance, saved
 onboarding progress, and explicitly reported handoffs. Answers are read-only and
 include exact citations. Source management stays in the initially collapsed
 **Manage licensing guidance** section in Manager mode.
+
+The dashboard opts into checked NDJSON sections with `Accept: application/x-ndjson`;
+callers using JSON retain the existing response. Closing aborts the browser
+request. Failed or disconnected streams remove unfinished content and require an
+explicit new question. No stream events are retained. **Onboarding records as of**
+describes evidence time, and **Answered** describes the completed response time.
 
 `POST /qa/ask` accepts a UUID `request_id`, the selected integer `provider_id`, an
 optional provider-owned `requirement_id`, and the question. Existing callers

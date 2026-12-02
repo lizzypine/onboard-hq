@@ -24,6 +24,8 @@ from app.generation import AgentConfigurationError
 from app.qa import QAClock, _prompt, _retrieval, answer_captured
 from app.qa_agent import QAAgentFactory
 from app.qa_context import QuestionCapture
+from app.qa_delivery import AnswerSink, publish_answer
+from app.qa_diagnostics import log_failure
 from app.qa_models import (
     AnswerDraft,
     AskRequest,
@@ -88,7 +90,8 @@ async def _policy_context(
         return json.loads(
             _prompt(request, capture, corpus, retrieved, progress.as_of)
         ), retrieved
-    except STAGE_ERRORS:
+    except STAGE_ERRORS as error:
+        log_failure("retrieval", error)
         return {"passages": []}, []
 
 
@@ -192,7 +195,8 @@ async def _progress_answer(
                 json.dumps(prompt), usage_limits=UsageLimits(request_limit=1)
             )
         answer, unavailable = _combined(progress, plan, result.output, retrieved)
-    except STAGE_ERRORS:
+    except STAGE_ERRORS as error:
+        log_failure("generation", error)
         answer = None
     return await repo.finalize(
         capture, answer, model, clock(), guidance_unavailable=unavailable
@@ -207,6 +211,7 @@ async def ask_unified(
     planner_factory: PlannerFactory,
     progress_factory: ProgressAgentFactory,
     clock: QAClock,
+    publish: AnswerSink | None = None,
 ) -> QuestionAnswer:
     capture = await repo.capture(request, clock())
     if capture.mismatch:
@@ -224,7 +229,8 @@ async def ask_unified(
         if progress is None:
             raise InvalidAnswer("Captured progress is unavailable.")
         plan = await _plan(capture, request, progress, planner_factory)
-    except STAGE_ERRORS:
+    except STAGE_ERRORS as error:
+        log_failure("planning", error)
         return await repo.finalize(capture, None, None, clock())
     if plan.scope in {"clarification", "unsupported"}:
         return await repo.finalize(
@@ -250,8 +256,12 @@ async def ask_unified(
         )
     if plan.scope == "licensing":
         return await answer_captured(
-            repo, request, capture, embeddings, licensing_factory, clock
+            repo, request, capture, embeddings, licensing_factory, clock, publish
         )
+    overview = build_progress_claims(progress, plan, ProgressAnswerDraft())[0]
+    await publish_answer(
+        capture, AnswerDraft(outcome="supported", claims=[overview]), None, publish
+    )
     return await _progress_answer(
         repo, request, capture, progress, plan, embeddings, progress_factory, clock
     )

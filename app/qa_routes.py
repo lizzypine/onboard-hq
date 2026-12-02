@@ -2,7 +2,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
+from fastapi.responses import StreamingResponse
 
 from app.assistant import ask_unified
 from app.assistant_agent import (
@@ -17,7 +18,9 @@ from app.embeddings import EmbeddingClient, get_embedding_client
 from app.monitoring import get_monitoring_date
 from app.qa import QAClock, ask_question
 from app.qa_agent import QAAgentFactory, get_qa_agent_factory
+from app.qa_delivery import AnswerSink
 from app.qa_models import AskRequest, QuestionAnswer
+from app.qa_stream import stream_answer
 from app.repository.qa import QARepository
 
 router = APIRouter()
@@ -38,17 +41,24 @@ async def ask(
     progress_factory: Annotated[
         ProgressAgentFactory, Depends(get_progress_agent_factory)
     ],
-) -> QuestionAnswer:
-    if request.mode == "unified":
-        return await ask_unified(
-            QARepository(pool),
-            request,
-            embeddings,
-            agent_factory,
-            planner_factory,
-            progress_factory,
-            clock,
+    accept: Annotated[str, Header()] = "application/json",
+) -> QuestionAnswer | StreamingResponse:
+    async def answer(publish: AnswerSink | None = None) -> QuestionAnswer:
+        if request.mode == "unified":
+            return await ask_unified(
+                QARepository(pool),
+                request,
+                embeddings,
+                agent_factory,
+                planner_factory,
+                progress_factory,
+                clock,
+                publish,
+            )
+        return await ask_question(
+            QARepository(pool), request, embeddings, agent_factory, clock, publish
         )
-    return await ask_question(
-        QARepository(pool), request, embeddings, agent_factory, clock
-    )
+
+    if "application/x-ndjson" in [value.strip() for value in accept.split(",")]:
+        return stream_answer(answer, request)
+    return await answer()

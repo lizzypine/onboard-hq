@@ -29,7 +29,7 @@ from tests.knowledge_fixtures import BrokenEmbeddings, SyntheticEmbeddings
 
 
 class BrowserAnswerModel(TestModel):
-    async def request(self, messages, model_settings, model_request_parameters):
+    def _request(self, messages, model_settings, model_request_parameters):
         prompt = json.loads(
             next(
                 part.content
@@ -39,7 +39,7 @@ class BrowserAnswerModel(TestModel):
             )
         )
         self.custom_output_args = answer_for(prompt)
-        return await super().request(messages, model_settings, model_request_parameters)
+        return super()._request(messages, model_settings, model_request_parameters)
 
 
 class BrowserEmbeddings(SyntheticEmbeddings):
