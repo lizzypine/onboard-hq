@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import row, save_editor
 
 MANAGER = {"X-Demo-Role": "manager"}
@@ -115,12 +116,13 @@ def test_restore_returns_the_same_checklist_progress_and_history_after_restart(
     assert response.status == 201
     identity = response.json()["id"]
     open_manager(page, app_server, identity=identity)
-    row(page, "Orientation").get_by_role("button", name="Edit", exact=True).click()
+    row(page, "Orientation").get_by_role("button").click()
     group = page.get_by_role("group", name="Edit Orientation", exact=True)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         "Completed"
     )
     save_editor(page, group)
+    close_requirement(page)
     before = current(page, app_server, identity)
     history = page.request.get(
         app_server.url + f"/providers/{identity}/checklist-edits"
@@ -150,9 +152,7 @@ def test_restore_returns_the_same_checklist_progress_and_history_after_restart(
         ).json()
         == history
     )
-    expect(
-        row(page, "Orientation").get_by_role("button", name="Edit", exact=True)
-    ).to_be_enabled()
+    expect(row(page, "Orientation").get_by_role("button")).to_be_enabled()
     app_server.restart()
     open_manager(page, app_server, identity=identity)
     expect(row(page, "Orientation")).to_contain_text("Completed")

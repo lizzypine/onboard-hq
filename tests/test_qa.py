@@ -1,4 +1,4 @@
-"""Saved licensing answers through FastAPI and disposable PostgreSQL."""
+"""Temporary licensing answers through FastAPI and disposable PostgreSQL."""
 
 import asyncio
 import json
@@ -73,7 +73,7 @@ def assert_unavailable(answer):
     assert answer["failure_message"] == "Licensing guidance is temporarily unavailable."
 
 
-def test_empty_corpus_retains_abstention_without_outbound_work(client, seeded_provider):
+def test_empty_corpus_returns_abstention_without_outbound_work(client, seeded_provider):
     app.dependency_overrides[get_embedding_client] = BrokenEmbeddings
     body = ask_body(seeded_provider)
     answer = ask(client, body)
@@ -81,9 +81,9 @@ def test_empty_corpus_retains_abstention_without_outbound_work(client, seeded_pr
     assert answer["outcome"] == "cannot_answer"
     assert answer["claims"] == []
     assert answer["corpus_revision"] == 0
-    assert client.get(f"/qa/requests/{body['request_id']}").json() == answer
-    assert client.get(f"/qa/{answer['id']}").json() == answer
-    assert client.get(f"/providers/{seeded_provider.id}/answers").json() == [answer]
+    assert client.get(f"/qa/requests/{body['request_id']}").status_code == 404
+    assert client.get("/qa/1").status_code == 404
+    assert client.get(f"/providers/{seeded_provider.id}/answers").status_code == 404
 
 
 def test_licensing_prompt_keeps_the_claimed_hawaii_date_across_midnight(
@@ -123,27 +123,30 @@ def test_licensing_prompt_keeps_the_claimed_hawaii_date_across_midnight(
     assert answer["outcome"] == "supported" and answer["as_of"] == "2026-11-23"
 
 
-def test_embedding_outage_retains_sanitized_terminal_failure(client, seeded_provider):
+def test_embedding_outage_returns_sanitized_terminal_failure(client, seeded_provider):
     publish_text(client)
     app.dependency_overrides[get_embedding_client] = BrokenEmbeddings
     body = ask_body(seeded_provider)
     answer = ask(client, body)
     assert_unavailable(answer)
-    assert ask(client, body) == answer
+    assert ask(client, body)["outcome"] == answer["outcome"]
 
 
-def test_identical_retry_does_not_replay_and_changed_input_conflicts(
+def test_repeated_uuid_has_no_durable_receipt_and_uses_current_input(
     client, seeded_provider
 ):
     body = ask_body(seeded_provider)
     first = ask(client, body)
-    assert ask(client, body) == first
-    for change in [
-        {"question": "Different question"},
-        {"provider_id": seeded_provider.id + 1000},
-        {"requirement_id": seeded_provider.requirements[0].id},
-    ]:
-        assert client.post("/qa/ask", json=body | change).status_code == 409
+    later = ask(client, body | {"question": "Different question"})
+    assert first["request_id"] == later["request_id"]
+    assert later["question"] == "Different question"
+    assert "id" not in first and "id" not in later
+    assert (
+        client.post(
+            "/qa/ask", json=body | {"provider_id": seeded_provider.id + 1000}
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize(
@@ -238,7 +241,7 @@ def test_invalid_supported_output_is_terminal_service_failure(
     assert_unavailable(ask(client, ask_body(seeded_provider)))
 
 
-def test_retained_citation_after_withdrawal_and_independent_history(
+def test_exact_citation_response_and_retained_source_survive_withdrawal(
     client, seeded_provider
 ):
     version = publish_text(client, "Résumé. " + QUOTE)
@@ -264,10 +267,9 @@ def test_retained_citation_after_withdrawal_and_independent_history(
         headers=MANAGER,
     )
     assert result.status_code == 200
-    saved = client.get(f"/qa/{first['id']}").json()
-    assert saved["outdated"] is True
-    assert saved["historical_source_warning"]
-    assert saved["claims"] == first["claims"]
+    assert client.get(f"/qa/requests/{first['request_id']}").status_code == 404
+    assert ask(client, ask_body(seeded_provider))["outcome"] == "cannot_answer"
+    assert cite["quote"] == QUOTE
     assert (
         client.get(f"/knowledge/versions/{cite['version_id']}").json()["status"]
         == "withdrawn"
@@ -310,7 +312,7 @@ def test_malicious_question_and_text_have_no_tools_or_progress_writes(
 
 
 @pytest.mark.parametrize("change_source", ["publish", "withdraw"])
-def test_in_flight_request_reconciles_and_retains_old_citation(
+def test_in_flight_source_change_warns_with_exact_captured_citation(
     client, seeded_provider, change_source, db_url
 ):
     version = publish_text(client)
@@ -334,13 +336,12 @@ def test_in_flight_request_reconciles_and_retains_old_citation(
         future = executor.submit(ask, client, body)
         try:
             assert seen.wait(5)
-            pending = client.get(f"/qa/requests/{body['request_id']}").json()
-            assert pending["state"] == "processing"
-            assert ask(client, body) == pending
+            assert client.get(f"/qa/requests/{body['request_id']}").status_code == 404
             with psycopg.connect(db_url) as conn:
+                assert conn.execute("SELECT count(*) FROM qa_runs").fetchone() == (0,)
                 assert conn.execute(
-                    "SELECT keyword_rank,vector_rank,fused_rank,context_order FROM qa_retrieved_chunks"
-                ).fetchone() == (1, 1, 1, 1)
+                    "SELECT count(*) FROM qa_retrieved_chunks"
+                ).fetchone() == (0,)
             if change_source == "publish":
                 assert publish(client, replacement).status_code == 200
             else:
@@ -356,7 +357,7 @@ def test_in_flight_request_reconciles_and_retains_old_citation(
     assert answer["state"] == "completed"
     assert answer["outdated"] is True
     assert answer["claims"][0]["citations"][0]["version_id"] == version["id"]
-    assert client.get(f"/qa/requests/{body['request_id']}").json() == answer
+    assert client.get(f"/qa/requests/{body['request_id']}").status_code == 404
 
 
 def test_single_connection_available_during_both_outbound_stages(
@@ -382,10 +383,8 @@ def test_single_connection_available_during_both_outbound_stages(
 
             class CheckedEmbeddings(SyntheticEmbeddings):
                 async def embed(self, texts):
-                    pending = await asyncio.wait_for(
-                        repo.find(request.request_id, day), 0.5
-                    )
-                    assert pending.state == "processing"
+                    async with pool.connection(timeout=0.5) as conn:
+                        assert await (await conn.execute("SELECT 1")).fetchone()
                     return await super().embed(texts)
 
             class CheckedModel(TestModel):
@@ -399,7 +398,7 @@ def test_single_connection_available_during_both_outbound_stages(
                                     "SELECT count(*) AS n FROM qa_retrieved_chunks"
                                 )
                             ).fetchone()
-                        )["n"] == 1
+                        )["n"] == 0
                     return await super().request(
                         messages, model_settings, model_request_parameters
                     )
@@ -419,9 +418,7 @@ def test_single_connection_available_during_both_outbound_stages(
     asyncio.run(check())
 
 
-def test_hawaii_effective_period_change_marks_saved_answer_outdated(
-    client, seeded_provider
-):
+def test_new_request_rechecks_hawaii_effective_period(client, seeded_provider):
     from datetime import date
 
     from app.qa_routes import get_qa_clock
@@ -435,16 +432,14 @@ def test_hawaii_effective_period_change_marks_saved_answer_outdated(
     initial = ask(client, ask_body(seeded_provider))
     assert initial["outdated"] is False
     day = date(2026, 11, 24)
-    old = client.get(f"/qa/{initial['id']}").json()
-    assert old["outdated"] is True
-    assert old["claims"] == initial["claims"]
+    assert client.get(f"/qa/requests/{initial['request_id']}").status_code == 404
     new = ask(client, ask_body(seeded_provider))
     assert new["outcome"] == "cannot_answer"
     assert new["outdated"] is False
     assert new["corpus_revision"] == initial["corpus_revision"]
 
 
-def test_model_outage_is_retained_without_replay_or_error_details(
+def test_model_outage_returns_no_error_details_and_can_be_asked_again(
     client, seeded_provider
 ):
     from pydantic_ai.exceptions import ModelHTTPError
@@ -466,11 +461,12 @@ def test_model_outage_is_retained_without_replay_or_error_details(
     assert_unavailable(first)
     assert "private diagnostic" not in json.dumps(first)
     assert first["generation_model"] == "synthetic-outage"
-    assert ask(client, body) == first
     assert calls == 1
+    assert ask(client, body)["outcome"] == first["outcome"]
+    assert calls == 2
 
 
-def test_invalid_embedding_configuration_is_retained_after_claim(
+def test_invalid_embedding_configuration_returns_failure_without_receipt(
     client, seeded_provider, monkeypatch
 ):
     from app.embeddings import GatewayEmbeddings
@@ -481,7 +477,7 @@ def test_invalid_embedding_configuration_is_retained_after_claim(
     body = ask_body(seeded_provider)
     failed = ask(client, body)
     assert_unavailable(failed)
-    assert client.get(f"/qa/requests/{body['request_id']}").json() == failed
+    assert client.get(f"/qa/requests/{body['request_id']}").status_code == 404
 
 
 def test_cannot_cite_ranked_passage_that_was_excluded_from_context(
@@ -495,10 +491,9 @@ def test_cannot_cite_ranked_passage_that_was_excluded_from_context(
     install_model(TestModel(custom_output_args=supported(evidence(excluded))))
     assert_unavailable(ask(client, ask_body(seeded_provider, "ADEX")))
     with psycopg.connect(db_url) as conn:
-        assert conn.execute(
-            "SELECT keyword_rank,vector_rank,context_order FROM qa_retrieved_chunks WHERE chunk_id=%s",
-            (excluded,),
-        ).fetchone() == (20, 20, None)
+        assert conn.execute("SELECT count(*) FROM qa_retrieved_chunks").fetchone() == (
+            0,
+        )
 
 
 def test_terminal_question_and_citation_evidence_are_immutable(
@@ -507,8 +502,10 @@ def test_terminal_question_and_citation_evidence_are_immutable(
     version = publish_text(client)
     chunk_id = version["chunks"][0]["id"]
     install_model(TestModel(custom_output_args=supported(evidence(chunk_id))))
-    answer = ask(client, ask_body(seeded_provider))
+    from tests.legacy_qa_fixtures import legacy_answer
+
     with psycopg.connect(db_url) as conn:
+        legacy_id = legacy_answer(conn, seeded_provider, version)
         for statement in (
             "UPDATE qa_runs SET state='processing' WHERE id=%s",
             "DELETE FROM qa_corpus_versions WHERE run_id=%s",
@@ -519,8 +516,8 @@ def test_terminal_question_and_citation_evidence_are_immutable(
             "INSERT INTO qa_claims(run_id,position,text) VALUES (%s,2,'Inserted after completion')",
         ):
             with pytest.raises(psycopg.errors.RaiseException), conn.transaction():
-                conn.execute(statement, (answer["id"],))
-    assert client.get(f"/qa/{answer['id']}").json() == answer
+                conn.execute(statement, (legacy_id,))
+    assert client.get(f"/qa/{legacy_id}").status_code == 404
 
 
 def test_provider_deletion_follows_existing_history_boundary_without_deleting_sources(
@@ -530,11 +527,10 @@ def test_provider_deletion_follows_existing_history_boundary_without_deleting_so
     install_model(
         TestModel(custom_output_args=supported(evidence(version["chunks"][0]["id"])))
     )
-    answer = ask(
-        client,
-        ask_body(seeded_provider, requirement_id=seeded_provider.requirements[0].id),
-    )
+    from tests.legacy_qa_fixtures import legacy_answer
+
     with psycopg.connect(db_url) as conn:
+        legacy_id = legacy_answer(conn, seeded_provider, version)
         conn.execute("DELETE FROM providers WHERE id=%s", (seeded_provider.id,))
         for table in (
             "qa_runs",
@@ -545,7 +541,7 @@ def test_provider_deletion_follows_existing_history_boundary_without_deleting_so
             "qa_citations",
         ):
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
-    assert client.get(f"/qa/{answer['id']}").status_code == 404
+    assert client.get(f"/qa/{legacy_id}").status_code == 404
     assert (
         client.get(f"/knowledge/versions/{version['id']}").json()["status"]
         == "published"
@@ -589,66 +585,28 @@ def test_supported_answer_cannot_bypass_citations_with_freeform_explanation(
     assert_unavailable(ask(client, ask_body(seeded_provider)))
 
 
-def test_retry_read_stays_coherent_when_generation_commits_after_run_select(
-    client, seeded_provider, monkeypatch
+def test_same_uuid_concurrent_requests_have_independent_temporary_contexts(
+    client, seeded_provider, db_url
 ):
-    from app.repository.qa import ANSWER_SELECT
-
     version = publish_text(client)
-    model_waiting = Event()
-    finish_model = Event()
-    original_done = Event()
-    interleaved = Event()
-
-    class WaitingModel(TestModel):
-        async def request(self, messages, model_settings, model_request_parameters):
-            model_waiting.set()
-            assert await asyncio.to_thread(finish_model.wait, 8)
-            return await super().request(
-                messages, model_settings, model_request_parameters
-            )
-
     install_model(
-        WaitingModel(custom_output_args=supported(evidence(version["chunks"][0]["id"])))
+        TestModel(custom_output_args=supported(evidence(version["chunks"][0]["id"])))
     )
-    actual_execute = psycopg.AsyncConnection.execute
-
-    async def execute(conn, query, *args, **kwargs):
-        cursor = await actual_execute(conn, query, *args, **kwargs)
-        # The server has produced the retry SELECT result. Complete the initial
-        # request before the retry can issue a second SELECT for evidence.
-        if (
-            model_waiting.is_set()
-            and not interleaved.is_set()
-            and isinstance(query, str)
-            and query.startswith(ANSWER_SELECT + "WHERE r.request_id=%s")
-        ):
-            interleaved.set()
-            finish_model.set()
-            assert await asyncio.to_thread(original_done.wait, 8)
-        return cursor
-
-    monkeypatch.setattr(psycopg.AsyncConnection, "execute", execute)
     body = ask_body(seeded_provider)
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        original = executor.submit(ask, client, body)
-        original.add_done_callback(lambda _: original_done.set())
-        try:
-            assert model_waiting.wait(5)
-            observed = ask(client, body)
-        finally:
-            finish_model.set()
-        completed = original.result(timeout=8)
-    assert interleaved.is_set()
-    assert observed["state"] == "processing"
-    assert observed["outcome"] is None
-    assert observed["claims"] == []
-    assert completed["outcome"] == "supported"
-    assert completed["claims"]
-    assert ask(client, body) == completed
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(ask, client, body | {"question": q})
+            for q in ("ADEX?", "ADEX again?")
+        ]
+        answers = [future.result(timeout=8) for future in futures]
+    assert [answer["question"] for answer in answers] == ["ADEX?", "ADEX again?"]
+    assert all(answer["outcome"] == "supported" for answer in answers)
+    from tests.test_question_retention import assert_no_question_records
+
+    assert_no_question_records(db_url)
 
 
-def test_invalid_gateway_port_stores_failed_answer_under_claimed_uuid(
+def test_invalid_gateway_port_returns_sanitized_failure_without_storage(
     client, seeded_provider, monkeypatch
 ):
     from tests.knowledge_fixtures import configure_invalid_embedding_port
@@ -661,4 +619,4 @@ def test_invalid_gateway_port_stores_failed_answer_under_claimed_uuid(
     assert_unavailable(answer)
     assert "example.invalid" not in json.dumps(answer)
     assert "synthetic-test-token" not in json.dumps(answer)
-    assert client.get(f"/qa/requests/{body['request_id']}").json() == answer
+    assert client.get(f"/qa/requests/{body['request_id']}").status_code == 404

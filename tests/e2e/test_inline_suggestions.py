@@ -71,7 +71,7 @@ def test_multiple_proposals_keep_order_and_review_drafts_during_manual_redraw(
     page.get_by_label("Simulated role").select_option("manager")
     card = pending(page).first
     card.get_by_label("Reviewed status", exact=True).select_option("Incomplete")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     expect(card.get_by_label("Reviewed status", exact=True)).to_have_value("Incomplete")
     editor(page).get_by_role("button", name="Cancel", exact=True).click()
     expect(card.get_by_label("Reviewed status", exact=True)).to_have_value("Incomplete")

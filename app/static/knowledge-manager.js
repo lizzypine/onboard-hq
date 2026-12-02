@@ -249,6 +249,7 @@ export function setupKnowledgeManager({api, getRole, getProvider}) {
 
   return {
     syncRole() {
+      if (section.hidden || !active()) byId("licensing-guidance").open = false;
       section.hidden = !active();
       if (!active()) {
         loading = null;

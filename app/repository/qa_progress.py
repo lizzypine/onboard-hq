@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.assistant_models import ProgressCapture, ProgressEvidence, QuestionPlan
@@ -195,15 +195,40 @@ async def _supplied_history(
     return result, truncated
 
 
+async def read_progress(
+    conn: Conn, provider: StoredProvider, as_of: date
+) -> ProgressCapture:
+    """Build bounded request-local evidence inside a coherent read transaction."""
+    provider = await hydrate_status_choices(conn, provider)
+    evidence = _profile_evidence(provider)
+    history, truncated = await _supplied_history(conn, provider.id, len(evidence) + 1)
+    return ProgressCapture(
+        provider=provider,
+        captured_at=datetime.now(UTC),
+        as_of=as_of,
+        evidence=[*evidence, *history],
+        history_truncated=truncated,
+        fingerprint=await _fingerprint(conn, provider),
+    )
+
+
+async def progress_changed(conn: Conn, capture: ProgressCapture, as_of: date) -> bool:
+    current = await hydrate_status_choices(
+        conn, await fetch_provider(conn, capture.provider.id)
+    )
+    return (
+        as_of != capture.as_of
+        or await _fingerprint(conn, current) != capture.fingerprint
+    )
+
+
 async def capture_progress(
     conn: Conn, run_id: int, provider: StoredProvider, as_of: date
 ) -> ProgressCapture:
     """Capture only under the provider lock held by the request-claim transaction."""
-    provider = await hydrate_status_choices(conn, provider)
-    evidence = _profile_evidence(provider)
-    history, truncated = await _supplied_history(conn, provider.id, len(evidence) + 1)
-    evidence.extend(history)
-    fingerprint = await _fingerprint(conn, provider)
+    capture = await read_progress(conn, provider, as_of)
+    provider, evidence = capture.provider, capture.evidence
+    truncated, fingerprint = capture.history_truncated, capture.fingerprint
     saved = await row(
         conn,
         """INSERT INTO qa_progress_snapshots(run_id,provider_id,creation_request_id,

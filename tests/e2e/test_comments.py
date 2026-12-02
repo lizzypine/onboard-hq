@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import close_requirement, expand_history
 from tests.e2e.test_checklist_edits import load, open_editor, read_provider, row
 from tests.e2e.test_requirement_history import open_item_history, submit
 
@@ -51,6 +52,7 @@ def test_comment_only_retains_values_history_and_safe_multiline_text(
         r for r in seeded_provider.requirements if r.name == "Hawaii dental license"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+    expand_history(dialog)
     expect(dialog.get_by_role("article", name="Comment: Drug screening")).to_have_count(
         0
     )
@@ -76,6 +78,7 @@ def test_comment_draft_survives_declined_close_and_filter_and_can_cancel(
     selected = dialog.get_by_label("Requirement", exact=True).input_value()
     page.once("dialog", lambda prompt: prompt.dismiss())
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+    expand_history(dialog)
     expect(dialog.get_by_label("Requirement", exact=True)).to_have_value(selected)
     expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Sent out to candidate"
@@ -86,6 +89,7 @@ def test_comment_draft_survives_declined_close_and_filter_and_can_cancel(
     expect(dialog).to_be_hidden()
     dialog = open_item_history(page)
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+    expand_history(dialog)
     expect(
         dialog.get_by_label("Requirement", exact=True).locator("option:checked")
     ).to_have_text(other.name)
@@ -131,7 +135,10 @@ def test_manager_shared_editor_saves_comment_only_and_attached_comment(
         "Sent out to candidate"
     )
     group.get_by_role("button", name="Save comment", exact=True).click()
-    expect(group).to_have_count(0)
+    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value("")
+    expect(
+        group.get_by_role("button", name="Save changes", exact=True)
+    ).to_be_disabled()
     assert read_provider(page, app_server, seeded_provider.id) == before
     dialog = open_item_history(page)
     expect(
@@ -238,7 +245,11 @@ def test_comment_drafts_block_role_refresh_and_lifecycle_discard(page, app_serve
     group.get_by_label("Add a comment (optional)", exact=True).fill(
         "Sent out to candidate"
     )
-    page.get_by_role("button", name="Refresh data", exact=True).click()
+    # Native modality makes dashboard controls inert; dispatch directly to also
+    # exercise the controller guards against external/programmatic role changes.
+    page.get_by_role("button", name="Refresh data", exact=True).evaluate(
+        "node => node.click()"
+    )
     expect(page.locator("#request-status")).to_contain_text("Save or cancel")
     writes = []
     page.on(
@@ -247,11 +258,17 @@ def test_comment_drafts_block_role_refresh_and_lifecycle_discard(page, app_serve
             writes.append(request.url) if request.method == "POST" else None
         ),
     )
-    page.get_by_role("button", name="Archive provider", exact=True).click()
+    page.get_by_role("button", name="Archive provider", exact=True).evaluate(
+        "node => node.click()"
+    )
     expect(page.locator("#request-status")).to_contain_text("Save or cancel")
     assert writes == []
-    page.get_by_label("Simulated role", exact=True).select_option("proposer")
+    page.get_by_label("Simulated role", exact=True).evaluate(
+        "node => { node.value = 'proposer'; node.dispatchEvent(new Event('change')); }"
+    )
     expect(page.get_by_label("Simulated role", exact=True)).to_have_value("manager")
+    expect(page.locator("body")).to_have_attribute("data-demo-role", "manager")
+    expect(page.get_by_text("Manager mode", exact=True)).to_be_visible()
     open_item_history(page)
     expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Sent out to candidate"
@@ -306,7 +323,7 @@ def test_comment_close_guard_prevents_overlapping_editor_drafts(page, app_server
     page.once("dialog", lambda prompt: prompt.accept())
     page.keyboard.press("Escape")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     edit = page.get_by_role("group", name="Edit Drug screening", exact=True)
     expect(edit.get_by_label("Add a comment (optional)", exact=True)).to_have_value("")
     expect(edit.get_by_role("button", name="Save changes", exact=True)).to_be_disabled()
@@ -325,6 +342,7 @@ def test_definitive_comment_error_then_cancel_releases_editor_draft(page, app_se
     expect(page.locator("#checklist-status")).to_contain_text(
         "Synthetic validation failure"
     )
+    page.once("dialog", lambda prompt: prompt.accept())
     group.get_by_role("button", name="Cancel", exact=True).click()
     page.get_by_label("Simulated role", exact=True).select_option("proposer")
     expect(page.get_by_label("Simulated role", exact=True)).to_have_value("proposer")
@@ -336,13 +354,17 @@ def test_review_draft_comment_survives_requirement_change(
     from tests.e2e.test_checklist_edits import save_editor
 
     submit(page, app_server, seeded_provider.id)
-    group = open_editor(page, app_server)
+    load(page, app_server)
+    page.get_by_label("Simulated role", exact=True).select_option("manager")
     review = page.locator(".suggestion").first
     review.get_by_label("Comment (optional)", exact=True).fill(
         "Retain this review explanation"
     )
+    row(page).get_by_role("button").click()
+    group = page.get_by_role("group", name="Edit Drug screening", exact=True)
     group.get_by_label("Deadline", exact=True).fill("2026-12-01")
     save_editor(page, group)
+    close_requirement(page)
     expect(review.get_by_label("Comment (optional)", exact=True)).to_have_value(
         "Retain this review explanation"
     )
@@ -353,7 +375,7 @@ def test_review_draft_comment_survives_requirement_change(
     )
 
 
-def test_checklist_draft_comment_survives_approved_suggestion(
+def test_checklist_draft_comment_survives_concurrent_approved_suggestion(
     page, app_server, seeded_provider
 ):
     submit(page, app_server, seeded_provider.id)
@@ -361,10 +383,20 @@ def test_checklist_draft_comment_survives_approved_suggestion(
     group.get_by_label("Add a comment (optional)", exact=True).fill(
         "Retain this checklist explanation"
     )
-    page.locator(".suggestion").first.get_by_role(
-        "button", name="Approve", exact=True
-    ).click()
-    expect(page.locator("#request-status")).to_contain_text("Manager decision saved")
+    updates = page.request.get(
+        app_server.url + f"/providers/{seeded_provider.id}/updates"
+    ).json()
+    suggestion = updates[0]["suggestions"][0]
+    response = page.request.post(
+        app_server.url + f"/suggestions/{suggestion['id']}/review",
+        headers={"X-Demo-Role": "manager"},
+        data={"action": "approve"},
+    )
+    assert response.status == 200
+    dialog = page.locator("#history-dialog")
+    expand_history(dialog)
+    dialog.get_by_role("button", name="Refresh history", exact=True).click()
+    expect(dialog.locator("#history-status")).to_contain_text("up to date")
     expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
         "Retain this checklist explanation"
     )

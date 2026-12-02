@@ -1,4 +1,4 @@
-"""Plans, retained progress context, and bounded structured onboarding answers."""
+"""Plans, captured progress context, and bounded structured onboarding answers."""
 
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -104,7 +104,7 @@ class ProgressAnswerDraft(Contract):
 
 
 class UnifiedTerminalDraft(AnswerDraft):
-    """Retained combined answer; licensing generation keeps its twelve-claim cap."""
+    """Combined answer; licensing generation keeps its twelve-claim cap."""
 
     claims: Annotated[list[ClaimDraft], Field(max_length=240)] = Field(
         default_factory=list

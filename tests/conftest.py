@@ -135,3 +135,20 @@ def client(
     finally:
         main.app.dependency_overrides.clear()
         main.app.dependency_overrides.update(previous)
+
+
+@pytest.fixture
+def captured_questions(monkeypatch):
+    """Observe actual request-local capture/retrieval without replacing their work."""
+    from app.repository.qa import QARepository
+
+    captured = []
+    actual = QARepository.capture
+
+    async def observe(repo, request, as_of):
+        context = await actual(repo, request, as_of)
+        captured.append(context)
+        return context
+
+    monkeypatch.setattr(QARepository, "capture", observe)
+    return captured

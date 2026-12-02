@@ -94,13 +94,12 @@ function renderCitation(parent, citation, number, options) {
   retainedSource(body, citation, options);
 }
 
-export function renderAnswer(parent, answer, options, historical = false) {
+export function renderAnswer(parent, answer, options) {
   parent.replaceChildren();
   const generated = (answer.generation_model || answer.evidence_scope) && answer.outcome !== "service_unavailable";
-  if (historical || generated) {
+  if (generated) {
     const labels = element(parent, "div", "", "ask-answer-labels");
     if (generated) element(labels, "p", "AI-generated answer", "knowledge-badge");
-    if (historical) element(labels, "p", "Historical answer", "knowledge-badge");
   }
   if (answer.progress_outdated) {
     const warning = element(parent, "div", "", "knowledge-warning");
@@ -128,7 +127,7 @@ export function renderAnswer(parent, answer, options, historical = false) {
     const label = ["onboarding", "mixed"].includes(answer.evidence_scope) ? "Onboarding snapshot captured " : "Question captured ";
     element(parent, "p", label + timestamp(answer.progress_captured_at), "knowledge-muted");
   } else if (answer.created_at) {
-    element(parent, "p", "Question saved " + timestamp(answer.created_at), "knowledge-muted");
+    element(parent, "p", "Question answered " + timestamp(answer.created_at), "knowledge-muted");
   }
   if (answer.requirement_name) element(parent, "p", answer.requirement_name, "knowledge-muted");
   for (const value of [answer.explanation, answer.conflict_explanation, answer.failure_message]) {

@@ -5,6 +5,7 @@ import re
 import psycopg
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import editor, load, row, save_editor
 from tests.e2e.test_provider_wizard import (
     edit_addition,
@@ -95,16 +96,18 @@ def test_saved_deadlines_reorder_after_save_and_clearing_joins_undated_items(
     ]
     expect_names(rows, names)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_label("Deadline", exact=True).fill("2026-09-01")
     expect_names(rows, names)
     save_editor(page, group)
+    close_requirement(page)
     expect_names(rows, ["Drug screening", *names[:3], "Insurance credentialing"])
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_label("Deadline", exact=True).fill("")
     save_editor(page, group)
+    close_requirement(page)
     expect_names(rows, names)
     page.reload()
     expect_names(rows, names)

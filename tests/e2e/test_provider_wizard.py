@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.database import ROOT, configured_test_url
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import open_history, row, save_editor
 from tests.e2e.test_review_workflow import reviewed_card
 from tests.fixtures.current_database import configure_catalog
@@ -337,12 +338,13 @@ def test_saved_addition_manual_edit_analysis_and_approval_survive_restart(
         "button", name="Save requirement", exact=True
     ).click()
     saved = save_provider(page, app_server, dialog)
-    row(page, "Orientation").get_by_role("button", name="Edit", exact=True).click()
+    row(page, "Orientation").get_by_role("button").click()
     group = page.get_by_role("group", name="Edit Orientation", exact=True)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         "Pending"
     )
     save_editor(page, group)
+    close_requirement(page)
     expect(row(page, "Orientation")).to_contain_text("Pending")
     app_server.restart("additional")
     page.reload()

@@ -1,18 +1,9 @@
 "use strict";
 
-import {outcomes, renderAnswer} from "./ask-ai-answer.js?v=2";
+import {renderAnswer} from "./ask-ai-answer.js?v=3";
 import {setupAskHelp} from "./ask-help.js";
 import {setupAskWaiting} from "./ask-waiting.js";
-import {action, byId, dateOrUnknown, element, isUuid, readSavedIdentity, rememberIdentity} from "./knowledge-ui.js";
-
-const storageKey = "onboard-hq:pending-questions:v1";
-
-function restoreQuestions() {
-  const entries = readSavedIdentity(storageKey, []);
-  if (!Array.isArray(entries)) return new Map();
-  return new Map(entries.filter(entry => Number.isSafeInteger(entry?.provider_id)
-    && entry.provider_id > 0 && isUuid(entry.request_id)).map(entry => [entry.provider_id, entry]));
-}
+import {byId} from "./knowledge-ui.js";
 
 export function setupAskAI({api, getProvider, getRole}) {
   const trigger = byId("open-ask");
@@ -20,208 +11,106 @@ export function setupAskAI({api, getProvider, getRole}) {
   const question = byId("ask-question");
   const status = byId("ask-status");
   const answer = byId("ask-answer");
-  const history = byId("ask-history");
-  const historyItems = byId("ask-history-items");
   const send = byId("ask-submit");
-  const check = byId("check-answer");
-  const dismiss = byId("dismiss-question");
   const hideHelp = setupAskHelp();
   const waiting = setupAskWaiting({region: answer, status});
+  // Older clients retained only UUIDs here. They no longer have a recovery endpoint.
+  try { sessionStorage.removeItem("onboard-hq:pending-questions:v1"); } catch { /* Storage may be unavailable. */ }
 
-  const pending = restoreQuestions();
   let selection = null;
   let view = null;
   let busy = false;
-
   const current = context => Boolean(context && dialog.open && context === view && getProvider()?.id === context.provider.id);
-
-  function remember() {
-    rememberIdentity(storageKey, [...pending.values()].map(({provider_id, request_id}) => ({provider_id, request_id})));
-  }
 
   function syncControls() {
     trigger.disabled = busy || !selection;
-    const waiting = Boolean(view && pending.has(view.provider.id));
-    send.disabled = waiting || !question.value.trim();
-    check.disabled = Boolean(view?.checking);
+    send.disabled = Boolean(view?.sending) || !question.value.trim();
   }
 
-  function showStatus(value = "", {recover = false, abandon = false} = {}) {
+  function clearQuestion() {
     waiting.stop();
-    status.textContent = value;
-    check.hidden = !recover;
-    dismiss.hidden = !abandon;
+    question.value = "";
+    answer.replaceChildren();
+    status.textContent = "";
     syncControls();
-  }
-
-  async function showHistorical(context, entry) {
-    waiting.stop();
-    answer.textContent = "Loading saved answer…";
-    const opening = Symbol();
-    context.opening = opening;
-    try {
-      const saved = await api("/qa/" + entry.id);
-      if (!current(context) || context.opening !== opening || saved.provider_id !== context.provider.id) return;
-      if (saved.state === "processing") answer.textContent = "This question is still processing. Refresh question history to check again.";
-      else renderAnswer(answer, saved, {api, getRole}, true);
-    } catch {
-      if (current(context) && context.opening === opening) answer.textContent = "The saved answer could not load. Select it again to check.";
-    }
-  }
-
-  async function loadHistory(context) {
-    const loading = Symbol();
-    context.historyLoad = loading;
-    const visible = () => current(context) && context.historyLoad === loading;
-    historyItems.textContent = "Loading question history…";
-    try {
-      const entries = await api("/providers/" + context.provider.id + "/answers");
-      if (!visible()) return;
-      historyItems.replaceChildren();
-      if (!entries.length) element(historyItems, "p", "No saved questions yet.");
-      for (const entry of entries) {
-        if (entry.provider_id !== context.provider.id) continue;
-        const row = element(historyItems, "div", "", "knowledge-history-row");
-        action(row, entry.question, () => showHistorical(context, entry));
-        element(row, "p", [
-          dateOrUnknown(entry.created_at), outcomes[entry.outcome] || "Processing",
-          entry.progress_outdated ? "Earlier onboarding snapshot" : "",
-          entry.outdated ? "Outdated guidance" : ""
-        ].filter(Boolean).join(" · "), "knowledge-muted");
-      }
-    } catch {
-      if (visible()) historyItems.textContent = "Question history is unavailable.";
-    }
-    if (visible()) action(historyItems, "Refresh question history", () => loadHistory(context));
-  }
-
-  function receive(context, attempt, saved) {
-    if (!current(context) || pending.get(attempt.provider_id) !== attempt) return;
-    if (saved.provider_id !== attempt.provider_id || saved.request_id !== attempt.request_id) {
-      showStatus("The response could not be matched to this question.", {recover: true});
-      return;
-    }
-    if (saved.state === "processing") {
-      showStatus("This question is still processing. You can check it in Question history if you start a new question.",
-        {recover: true, abandon: true});
-      return;
-    }
-    pending.delete(attempt.provider_id);
-    remember();
-    showStatus();
-    if (!context.opening) renderAnswer(answer, saved, {api, getRole});
-    if (history.open) loadHistory(context);
-  }
-
-  async function reconcile(context) {
-    const attempt = pending.get(context.provider.id);
-    if (!attempt || context.checking) return;
-    context.checking = true;
-    showStatus("Checking saved question…", {recover: true});
-    try {
-      const saved = await api("/qa/requests/" + attempt.request_id);
-      receive(context, attempt, saved);
-    } catch (error) {
-      if (current(context) && pending.get(context.provider.id) === attempt) {
-        const missing = error.status === 404 && !attempt.sending;
-        showStatus(missing ? "No saved answer is visible yet. Check again or start a new question."
-          : "The saved question could not be confirmed. Check again for its answer.", {recover: true, abandon: missing});
-      }
-    } finally {
-      context.checking = false;
-      syncControls();
-    }
   }
 
   byId("ask-form").addEventListener("submit", async event => {
     event.preventDefault();
     const context = view;
     const wording = question.value.trim();
-    if (!context || !current(context) || !wording || pending.has(context.provider.id)) return;
-    const body = Object.freeze({
+    if (!current(context) || !wording || context.sending) return;
+    const body = {
       request_id: crypto.randomUUID(), provider_id: context.provider.id,
       requirement_id: null, question: wording, mode: "unified"
-    });
-    const attempt = {...body, sending: true};
-    pending.set(body.provider_id, attempt);
-    remember();
-    context.opening = null;
+    };
+    context.sending = true;
     answer.replaceChildren();
-    showStatus();
-    waiting.start(attempt);
+    status.textContent = "";
+    waiting.start(body);
+    syncControls();
     try {
-      const saved = await api("/qa/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-      receive(context, attempt, saved);
-    } catch (error) {
-      if (!current(context) || pending.get(body.provider_id) !== attempt) return;
-      if (error.status && error.status < 500) {
-        pending.delete(body.provider_id);
-        remember();
-        showStatus(error.message);
-      } else {
-        showStatus("Service unavailable. Check whether this question was saved.", {recover: true});
+      const result = await api("/qa/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      if (!current(context)) return;
+      waiting.stop();
+      if (result.provider_id !== body.provider_id || result.request_id !== body.request_id) {
+        status.textContent = "The response could not be matched to this question. Please ask again.";
+        return;
       }
+      status.textContent = "";
+      renderAnswer(answer, result, {api, getRole});
+    } catch (error) {
+      if (!current(context)) return;
+      waiting.stop();
+      status.textContent = error.status && error.status < 500 ? error.message
+        : "Service unavailable. This answer could not be received. Please ask again.";
     } finally {
-      attempt.sending = false;
-      if (current(view) && view !== context && pending.get(body.provider_id) === attempt
-          && view.provider.id === body.provider_id) reconcile(view);
+      context.sending = false;
+      if (current(context)) syncControls();
     }
   });
 
   function open() {
     const provider = getProvider();
     if (!provider || busy || dialog.open) return;
-    view = {provider, invoker: trigger};
+    // A native close event may still be queued when a dialog is reopened.
+    view = {provider, invoker: trigger, sending: false};
+    clearQuestion();
     byId("ask-scope").textContent = [provider.name, provider.provider_type, "Hawaii"].filter(Boolean).join(" · ");
     hideHelp();
     dialog.showModal();
     dialog.scrollTop = 0;
     question.focus();
-    showStatus();
-    if (pending.has(provider.id)) reconcile(view);
-    if (history.open) loadHistory(view);
   }
 
-  function clearQuestion() {
-    question.value = "";
-    answer.replaceChildren();
-    history.open = false;
-    historyItems.replaceChildren();
-    showStatus();
-  }
-
-  trigger.addEventListener("click", () => open());
-  dialog.querySelector(".knowledge-close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => {
-    if (dialog.open || !view) return;
-    const {invoker, provider} = view;
+  function close() {
+    const context = view;
     view = null;
     clearQuestion();
-    if (getProvider()?.id === provider.id) (invoker.isConnected ? invoker : trigger).focus();
+    dialog.close();
+    if (context && getProvider()?.id === context.provider.id) trigger.focus();
+  }
+
+  trigger.addEventListener("click", open);
+  dialog.querySelector(".knowledge-close").addEventListener("click", close);
+  dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    view = null;
+    clearQuestion();
   });
   question.addEventListener("input", syncControls);
   for (const example of dialog.querySelectorAll(".knowledge-examples button")) {
     example.addEventListener("click", () => { question.value = example.textContent; syncControls(); question.focus(); });
   }
-  check.addEventListener("click", () => { if (view) reconcile(view); });
-  dismiss.addEventListener("click", () => {
-    if (!view) return;
-    pending.delete(view.provider.id);
-    remember();
-    view.opening = null;
-    clearQuestion();
-    question.focus();
-  });
-  history.addEventListener("toggle", () => { if (view && history.open) loadHistory(view); });
 
   return {
     syncProvider(provider) {
       if (selection?.id === provider?.id) return;
       view = null;
       if (dialog.open) dialog.close();
-      clearQuestion();
       selection = provider;
-      syncControls();
+      clearQuestion();
     },
     setBusy(value) { busy = value; syncControls(); },
     open

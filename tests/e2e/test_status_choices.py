@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import load, open_editor, read_provider, row
 from tests.e2e.test_requirement_history import submit
 
@@ -45,9 +46,12 @@ def test_sent_to_candidate_and_local_choice_preserve_draft_until_save(
     group.get_by_role("button", name="Save changes", exact=True).click()
     expect(row(page)).to_contain_text("Waiting for candidate signature")
     expect(row(page).locator("[data-monitoring]")).not_to_contain_text("Needs review")
-    row(page, "Hawaii dental license").get_by_role(
-        "button", name="Edit", exact=True
-    ).click()
+    if page.locator("#history-dialog").evaluate("node => node.open"):
+        page.get_by_label("Requirement", exact=True).select_option(
+            label="Hawaii dental license"
+        )
+    else:
+        row(page, "Hawaii dental license").get_by_role("button").click()
     other = page.get_by_role(
         "group", name="Edit Hawaii dental license", exact=True
     ).get_by_role("combobox", name="Checklist status")
@@ -67,10 +71,13 @@ def test_global_choice_updates_existing_lists_without_saving_requirement(
         read_provider(page, app_server, seeded_provider.id)["requirements"]
         == before["requirements"]
     )
-    group.get_by_role("button", name="Cancel", exact=True).click()
-    row(page, "Hawaii dental license").get_by_role(
-        "button", name="Edit", exact=True
-    ).click()
+    close_requirement(page, discard=True)
+    if page.locator("#history-dialog").evaluate("node => node.open"):
+        page.get_by_label("Requirement", exact=True).select_option(
+            label="Hawaii dental license"
+        )
+    else:
+        row(page, "Hawaii dental license").get_by_role("button").click()
     other = page.get_by_role(
         "group", name="Edit Hawaii dental license", exact=True
     ).get_by_role("combobox", name="Checklist status")
@@ -151,7 +158,7 @@ def test_choice_lost_response_reload_reconciles_without_duplicate(page, app_serv
     page.reload()
     expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     select = page.get_by_role("group", name="Edit Drug screening").get_by_role(
         "combobox", name="Checklist status"
     )
@@ -176,7 +183,7 @@ def test_global_choice_is_available_in_creation_wizard(page, app_server):
         "Waiting for HR",
         "global",
     )
-    group.get_by_role("button", name="Cancel", exact=True).click()
+    close_requirement(page, discard=True)
     dialog = requirements_step(page, app_server)
     extra = edit_addition(dialog, status="Waiting for HR", date="")
     expect(extra.get_by_label("Status", exact=True)).to_have_value("Waiting for HR")
@@ -288,7 +295,7 @@ def test_late_choice_response_does_not_select_on_different_provider(
     load(page, app_server)
     page.get_by_label("Provider", exact=True).select_option(str(seeded_provider.id))
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = page.get_by_role("group", name="Edit Drug screening", exact=True)
     before = read_provider(page, app_server, other["id"])
     select = group.get_by_role("combobox", name="Checklist status")
@@ -304,6 +311,7 @@ def test_late_choice_response_does_not_select_on_different_provider(
     response = held[0].fetch()
     assert response.status == 201
     page.keyboard.press("Escape")
+    close_requirement(page)
     page.get_by_label("Provider", exact=True).select_option(str(other["id"]))
     expect(page.locator("#provider-description")).to_contain_text(
         other["provider_type"]
@@ -314,7 +322,7 @@ def test_late_choice_response_does_not_select_on_different_provider(
         read_provider(page, app_server, other["id"])["requirements"]
         == before["requirements"]
     )
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     select = page.get_by_role("group", name="Edit Drug screening").get_by_role(
         "combobox", name="Checklist status"
     )
@@ -398,7 +406,7 @@ def test_wizard_status_tones_match_saved_in_progress_badges(page, app_server, la
             label,
             "global",
         )
-        group.get_by_role("button", name="Cancel", exact=True).click()
+        close_requirement(page, discard=True)
     dialog = requirements_step(page, app_server)
     extra = edit_addition(dialog, status=label, date="")
     extra.get_by_role("button", name="Save requirement", exact=True).click()

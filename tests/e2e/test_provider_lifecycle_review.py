@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import editor, row
 from tests.e2e.test_provider_lifecycle import (
     MANAGER,
@@ -107,7 +108,7 @@ def test_frozen_manual_save_survives_archive_reload_and_restore(
 ):
     identity = seeded_provider.id
     open_manager(page, app_server)
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         "Completed"
@@ -128,6 +129,7 @@ def test_frozen_manual_save_survives_archive_reload_and_restore(
         'sessionStorage.getItem("onboard-hq:pending-checklist-edit:v2")'
     )
     assert frozen is not None
+    close_requirement(page)
     click_action(page, "archive")
     assert_loaded(page, identity, True)
     page.reload()

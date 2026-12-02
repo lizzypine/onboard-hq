@@ -2,13 +2,13 @@
 
 import {renderReviewControls} from "./review.js?v=6";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=15";
-import {setupRequirementHistory} from "./requirement-history.js?v=6";
+import {setupChecklist} from "./checklist.js?v=16";
+import {setupRequirementHistory} from "./requirement-history.js?v=7";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
-import {setupAskAI} from "./ask-ai.js?v=2";
-import {setupKnowledgeManager} from "./knowledge-manager.js";
+import {setupAskAI} from "./ask-ai.js?v=3";
+import {setupKnowledgeManager} from "./knowledge-manager.js?v=2";
 import {setupComments} from "./comments.js?v=3";
 import {setupSavedReviews} from "./saved-reviews.js";
 import {setupStatusChoices} from "./status-choices.js";
@@ -374,6 +374,11 @@ lifecycle = setupProviderLifecycle({api, roleSelect, setBusy, onChanged: async p
   clearSnapshot();
 }});
 let previousRole = roleSelect.value;
+function syncRoleAppearance() {
+  document.body.dataset.demoRole = roleSelect.value;
+  document.getElementById("manager-mode").hidden = roleSelect.value !== "manager";
+}
+syncRoleAppearance();
 function hasUnsavedComments() {
   return comments.hasDraft() || checklist.hasCommentDraft()
     || [...document.querySelectorAll(".review-comment textarea")].some(input => input.value.trim());
@@ -392,6 +397,7 @@ roleSelect.addEventListener("change", () => {
     return;
   }
   previousRole = roleSelect.value;
+  syncRoleAppearance();
   renderPendingReviews();
   creation.syncRole();
   checklist.syncRole();
