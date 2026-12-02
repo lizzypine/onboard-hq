@@ -109,7 +109,7 @@ def test_phone_help_opens_and_dismisses_on_touch_without_asking(page, app_server
         context.close()
 
 
-def test_onboarding_answer_retains_evidence_and_labels_earlier_snapshot(
+def test_onboarding_answer_shows_citations_and_new_ask_reads_current_progress(
     page, app_server, seeded_provider, tmp_path
 ):
     before = page.request.get(
@@ -172,25 +172,15 @@ def test_onboarding_answer_retains_evidence_and_labels_earlier_snapshot(
         )
     page.reload()
     page.get_by_role("button", name="Ask AI", exact=True).click()
-    dialog.get_by_text("Question history", exact=True).click()
-    dialog.locator("#ask-history-items").get_by_role(
-        "button", name=PROGRESS_QUESTION, exact=True
-    ).click()
-    expect(dialog.get_by_text("Historical answer", exact=True)).to_be_visible()
-    expect(
-        dialog.locator("#ask-answer").get_by_text(
-            "Earlier onboarding snapshot", exact=True
-        )
-    ).to_be_visible()
-    expect(dialog.locator("#ask-answer")).to_contain_text("Ask a new question")
-    expect(dialog.get_by_text("Outdated guidance", exact=True)).to_have_count(0)
-    retained = (
-        dialog.locator("details.knowledge-progress-citation")
-        .filter(has_text="Drug screening")
-        .first
+    expect(dialog.locator("#ask-answer")).to_be_empty()
+    send(dialog, PROGRESS_QUESTION)
+    expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
+    expect(dialog.locator("#ask-answer")).to_contain_text(
+        "3 of 5 requirements finished; 2 remaining"
     )
-    retained.locator("summary").click()
-    expect(retained.locator("blockquote")).to_have_text(citation["quote"])
+    expect(dialog.get_by_text("Earlier onboarding snapshot", exact=True)).to_have_count(
+        0
+    )
 
 
 def test_responsibility_answer_keeps_unknown_people_unknown(page, app_server):
@@ -305,33 +295,30 @@ def test_bounded_history_notice_does_not_mark_current_progress_old(
     expect(dialog.get_by_text("Outdated guidance", exact=True)).to_have_count(0)
 
 
-def test_lost_progress_response_recovers_same_snapshot_without_resubmitting(
+def test_lost_progress_response_requires_explicit_new_ask_with_current_snapshot(
     page, app_server, seeded_provider
 ):
-    posted = []
-    requests = []
+    posted, requests = [], []
     page.on(
         "request",
-        lambda request: (
-            requests.append(request.post_data_json)
-            if request.method == "POST" and request.url.endswith("/qa/ask")
+        lambda req: (
+            requests.append(req.url)
+            if req.url.endswith("/qa/ask") or "/qa/requests/" in req.url
             else None
         ),
     )
 
-    def lose_saved_response(route):
+    def lose_response(route):
         response = route.fetch()
-        assert response.ok, response.text()
+        assert response.ok
         posted.append(response.json())
         route.abort()
 
     dialog = open_ask(page, app_server)
-    page.route("**/qa/ask", lose_saved_response, times=1)
+    page.route("**/qa/ask", lose_response, times=1)
     send(dialog, PROGRESS_QUESTION)
-    expect(dialog.get_by_role("button", name="Check for answer")).to_be_visible()
+    expect(dialog.get_by_role("status")).to_contain_text("Please ask again")
     assert len(posted) == 1
-    saved = posted[0]
-    assert saved["evidence_scope"] == "onboarding"
     drug = next(
         req for req in seeded_provider.requirements if req.name == "Drug screening"
     )
@@ -340,16 +327,9 @@ def test_lost_progress_response_recovers_same_snapshot_without_resubmitting(
             "UPDATE requirements SET status='Completed',version=version+1 WHERE id=%s",
             (drug.id,),
         )
-    page.reload()
-    recovery_url = app_server.url + "/qa/requests/" + saved["request_id"]
-    with page.expect_response(recovery_url) as recovered:
-        page.get_by_role("button", name="Ask AI", exact=True).click()
-    retained = recovered.value.json()
-    assert retained["id"] == saved["id"]
-    assert retained["claims"] == saved["claims"]
-    assert retained["progress_captured_at"] == saved["progress_captured_at"]
-    expect(
-        dialog.get_by_text("Earlier onboarding snapshot", exact=True)
-    ).to_be_visible()
-    assert len(posted) == 1
-    assert len(requests) == 1
+        assert connection.execute("SELECT count(*) FROM qa_runs").fetchone() == (0,)
+    send(dialog, PROGRESS_QUESTION)
+    expect(dialog.locator("#ask-answer")).to_contain_text(
+        "3 of 5 requirements finished; 2 remaining"
+    )
+    assert requests == [app_server.url + "/qa/ask"] * 2

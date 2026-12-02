@@ -1,4 +1,4 @@
-"""Unified QA retains progress and evidence without model or checklist write retries."""
+"""Unified QA uses request-local progress evidence without question or checklist writes."""
 
 import asyncio
 from datetime import date
@@ -19,7 +19,7 @@ from tests.knowledge_fixtures import BrokenEmbeddings
 from tests.test_qa import ask, ask_body
 
 
-def test_progress_without_guidance_or_embeddings_is_retained_and_idempotent(
+def test_progress_without_guidance_or_embeddings_is_temporary(
     client, seeded_provider, db_url
 ):
     app.dependency_overrides[get_embedding_client] = BrokenEmbeddings
@@ -34,17 +34,12 @@ def test_progress_without_guidance_or_embeddings_is_retained_and_idempotent(
     text = " ".join(item["text"] for item in answer["claims"])
     assert "2 of 5" in text and "3 remaining" in text
     assert all(item["progress_citations"] for item in answer["claims"])
-    assert ask(client, body) == answer
+    assert ask(client, body)["claims"] == answer["claims"]
     assert client.get(f"/providers/{seeded_provider.id}").json() == before
-    assert client.post("/qa/ask", json=body | {"mode": "licensing"}).status_code == 409
-    with psycopg.connect(db_url) as conn:
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM qa_question_plans WHERE run_id=%s",
-                (answer["id"],),
-            ).fetchone()[0]
-            == 1
-        )
+    assert ask(client, body | {"mode": "licensing"})["mode"] == "licensing"
+    from tests.test_question_retention import assert_no_question_records
+
+    assert_no_question_records(db_url)
 
 
 def test_responsibility_is_unknown_without_explicit_role_evidence(
@@ -76,7 +71,7 @@ def test_mixed_question_keeps_progress_when_guidance_is_missing(
     assert any(c["progress_citations"] for c in answer["claims"])
 
 
-def test_snapshot_does_not_change_after_later_saved_progress(
+def test_new_question_uses_current_progress_instead_of_old_uuid_receipt(
     client, seeded_provider, db_url
 ):
     body = ask_body(seeded_provider, "What remains in onboarding?", mode="unified")
@@ -87,19 +82,20 @@ def test_snapshot_does_not_change_after_later_saved_progress(
             (seeded_provider.id, seeded_provider.requirements[0].id),
         )
     later = ask(client, body)
-    assert later["claims"] == answer["claims"] and later["progress_outdated"]
-    assert later["progress_captured_at"] == answer["progress_captured_at"]
+    assert later["claims"] != answer["claims"] and not later["progress_outdated"]
+    assert later["progress_captured_at"] != answer["progress_captured_at"]
 
 
-def test_date_rollover_marks_only_progress_freshness(client, seeded_provider):
+def test_in_flight_date_rollover_marks_only_progress_freshness(client, seeded_provider):
     from app.qa_routes import get_qa_clock
 
-    app.dependency_overrides[get_qa_clock] = lambda: lambda: date(2026, 11, 11)
-    body = ask_body(seeded_provider, "What remains in onboarding?", mode="unified")
-    answer = ask(client, body)
-    app.dependency_overrides[get_qa_clock] = lambda: lambda: date(2026, 11, 12)
-    saved = client.get(f"/qa/{answer['id']}").json()
-    assert saved["progress_outdated"] and not saved["outdated"]
+    days = iter([date(2026, 11, 11), date(2026, 11, 12)])
+    app.dependency_overrides[get_qa_clock] = lambda: lambda: next(days)
+    answer = ask(
+        client, ask_body(seeded_provider, "What remains in onboarding?", mode="unified")
+    )
+    assert answer["as_of"] == "2026-11-11"
+    assert answer["progress_outdated"] and not answer["outdated"]
 
 
 def test_unsupported_or_ambiguous_plan_abstains_without_progress_generation(
@@ -152,7 +148,7 @@ def test_invalid_invented_handoff_fails_without_writes_or_replay(
     )
     answer = ask(client, body)
     assert answer["outcome"] == "service_unavailable" and not answer["claims"]
-    assert ask(client, body) == answer
+    assert ask(client, body)["claims"] == answer["claims"]
 
 
 def test_unified_outbound_stages_release_the_only_database_connection(
@@ -201,7 +197,7 @@ def test_unified_outbound_stages_release_the_only_database_connection(
             answer = await ask_unified(*arguments)
             assert answer.outcome == "supported" and len(calls) == 2
             assert (await ask_unified(*arguments)).claims == answer.claims
-            assert len(calls) == 2
+            assert len(calls) == 4
 
     asyncio.run(scenario())
 
@@ -241,7 +237,7 @@ def test_invalid_planner_reason_reaches_terminal_failure_instead_of_processing(
     body = ask_body(seeded_provider, "Please clarify this.", mode="unified")
     answer = ask(client, body)
     assert answer["state"] == "failed" and answer["outcome"] == "service_unavailable"
-    assert ask(client, body) == answer
+    assert ask(client, body)["claims"] == answer["claims"]
 
 
 def test_mixed_policy_quotes_cannot_rewrite_progress_or_attribute_a_person(
@@ -348,11 +344,22 @@ def test_rejected_clause_is_not_endorsed_by_another_requirements_approved_review
     )
     assert answer["outcome"] == "supported"
     assert "Sam" not in " ".join(c["text"] for c in answer["claims"])
-    with psycopg.connect(db_url) as conn:
-        events = conn.execute(
-            "SELECT kind,review_state,attribution_text FROM qa_progress_evidence WHERE run_id=%s AND kind IN ('update','review')",
-            (answer["id"],),
-        ).fetchall()
+    from app.database import create_pool
+    from app.qa_models import AskRequest
+    from app.repository.qa import QARepository
+
+    async def read_events():
+        async with create_pool(db_url) as pool:
+            context = await QARepository(pool).capture(
+                AskRequest(**ask_body(seeded_provider, mode="unified")),
+                date(2026, 11, 11),
+            )
+            return [
+                (e.kind, e.review_state, e.attribution_text)
+                for e in context.progress.evidence
+            ]
+
+    events = asyncio.run(read_events())
     assert ("update", "unreviewed", None) in events
     assert ("review", "rejected", None) in events
     assert ("review", "approved", insurance_text) in events

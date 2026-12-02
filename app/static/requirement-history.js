@@ -20,6 +20,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   const commentNotice = dialog.querySelector("#history-comment-status");
   const commentHost = dialog.querySelector("#history-comment-editor");
   const title = dialog.querySelector("#history-heading");
+  const disclosure = dialog.querySelector("#history-disclosure");
   const footer = dialog.querySelector("footer");
   let provider = null, updates = [], edits = [], comments = [], selectedId = null, busy = false;
   let opener = null, openerId = null, openingProvider = null;
@@ -92,6 +93,13 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     events.forEach(entry => renderHistoryEntry(entries, entry, {showRequirement: selectedId === null}));
   }
 
+  function resetHistoryDisclosure() {
+    disclosure.querySelector("summary").hidden = selectedId === null;
+    dialog.querySelector("#history-global-heading").hidden = selectedId !== null;
+    dialog.querySelector("#history-section").setAttribute("aria-labelledby", selectedId === null ? "history-global-heading" : "history-section-heading");
+    disclosure.open = selectedId === null;
+  }
+
   function open(requirementId = null, source = trigger) {
     if (!provider || busy || (requirementId !== null && !provider.requirements.some(item => item.id === requirementId))) return;
     navigating = true;
@@ -102,6 +110,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     deferredFocus = null;
     notice.textContent = "";
     draw();
+    resetHistoryDisclosure();
     dialog.showModal();
     syncEditor();
     dialog.querySelector(".history-body").scrollTop = 0;
@@ -118,9 +127,16 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   trigger.addEventListener("click", () => open());
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", requestClose));
   dialog.addEventListener("cancel", event => { event.preventDefault(); requestClose(); });
+  function availableForTab(node) {
+    if (node.matches(":disabled") || !node.getClientRects().length) return false;
+    for (let parent = node.parentElement; parent && parent !== dialog; parent = parent.parentElement) {
+      if (parent.tagName === "DETAILS" && !parent.open && parent.querySelector(":scope > summary") !== node) return false;
+    }
+    return true;
+  }
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Tab") return;
-    const controls = [...dialog.querySelectorAll("button,select,input,textarea")].filter(node => !node.matches(":disabled") && node.getClientRects().length);
+    const controls = [...dialog.querySelectorAll("button,select,input,textarea,summary")].filter(availableForTab);
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -141,6 +157,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     } finally { navigating = false; }
     selectedId = nextId;
     draw();
+    resetHistoryDisclosure();
     syncEditor();
   });
   edit.addEventListener("click", () => onEdit(selectedId));

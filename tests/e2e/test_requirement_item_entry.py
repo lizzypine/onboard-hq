@@ -62,20 +62,21 @@ def test_requirement_name_retains_native_keyboard_entry(page, app_server, key):
     expect(name).to_be_focused()
 
 
-def test_manager_edit_does_not_open_details_or_lose_draft(page, app_server):
+def test_manager_item_entry_opens_editor_and_preserves_declined_close_draft(
+    page, app_server
+):
     load(page, app_server)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
-    group = page.get_by_role("group", name="Edit Drug screening", exact=True)
-    expect(group).to_be_visible()
-    expect(dialog(page)).to_be_hidden()
-    group.get_by_label("Add a comment (optional)", exact=True).fill("Keep this draft")
-    expect(dialog(page)).to_be_hidden()
+    expect(row(page).get_by_role("button", name="Edit", exact=True)).to_have_count(0)
     row(page).get_by_role("cell").nth(2).click()
+    group = page.get_by_role("group", name="Edit Drug screening", exact=True)
     expect(dialog(page)).to_be_visible()
-    expect(group.get_by_label("Add a comment (optional)", exact=True)).to_have_value(
-        "Keep this draft"
-    )
+    note = group.get_by_label("Add a comment (optional)", exact=True)
+    note.fill("Keep this draft")
+    page.once("dialog", lambda prompt: prompt.dismiss())
+    page.keyboard.press("Escape")
+    expect(dialog(page)).to_be_visible()
+    expect(note).to_have_value("Keep this draft")
 
 
 def test_copy_selection_and_busy_rows_do_not_open_details(page, app_server):

@@ -1,4 +1,4 @@
-"""Plan unified questions and retain evidence-backed answers without progress writes."""
+"""Plan unified questions and return temporary evidence-backed answers without progress writes."""
 
 import json
 from asyncio import timeout
@@ -23,14 +23,15 @@ from app.embeddings import EmbeddingClient, EmbeddingUnavailable
 from app.generation import AgentConfigurationError
 from app.qa import QAClock, _prompt, _retrieval, answer_captured
 from app.qa_agent import QAAgentFactory
+from app.qa_context import QuestionCapture
 from app.qa_models import (
     AnswerDraft,
     AskRequest,
     ClaimDraft,
+    QuestionAnswer,
     RankedPassage,
-    SavedAnswer,
 )
-from app.repository.qa import ClaimedQuestion, QARepository
+from app.repository.qa import QARepository
 from app.rules.assistant import build_progress_claims
 from app.rules.knowledge import KnowledgeConflict
 from app.rules.monitoring import monitor_provider
@@ -50,8 +51,7 @@ STAGE_ERRORS = (
 
 
 async def _plan(
-    repo: QARepository,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     request: AskRequest,
     progress: ProgressCapture,
     factory: PlannerFactory,
@@ -68,14 +68,13 @@ async def _plan(
             ),
             usage_limits=UsageLimits(request_limit=1),
         )
-    model = agent.model.model_name if isinstance(agent.model, Model) else None
-    await repo.record_plan(capture.id, result.output, model)
+    capture.plan = result.output
     return result.output
 
 
 async def _policy_context(
     repo: QARepository,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     request: AskRequest,
     embeddings: EmbeddingClient,
     progress: ProgressCapture,
@@ -159,13 +158,13 @@ def _policy_answer(
 async def _progress_answer(
     repo: QARepository,
     request: AskRequest,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     progress: ProgressCapture,
     plan: QuestionPlan,
     embeddings: EmbeddingClient,
     factory: ProgressAgentFactory,
     clock: QAClock,
-) -> SavedAnswer:
+) -> QuestionAnswer:
     policy: dict[str, Any] = {"passages": []}
     retrieved: list[RankedPassage] = []
     if plan.scope == "mixed":
@@ -208,10 +207,8 @@ async def ask_unified(
     planner_factory: PlannerFactory,
     progress_factory: ProgressAgentFactory,
     clock: QAClock,
-) -> SavedAnswer:
-    capture = await repo.claim(request, clock())
-    if isinstance(capture, SavedAnswer):
-        return capture
+) -> QuestionAnswer:
+    capture = await repo.capture(request, clock())
     if capture.mismatch:
         return await repo.finalize(
             capture,
@@ -223,10 +220,10 @@ async def ask_unified(
             clock(),
         )
     try:
-        progress = await repo.progress(capture.id, clock())
+        progress = capture.progress
         if progress is None:
             raise InvalidAnswer("Captured progress is unavailable.")
-        plan = await _plan(repo, capture, request, progress, planner_factory)
+        plan = await _plan(capture, request, progress, planner_factory)
     except STAGE_ERRORS:
         return await repo.finalize(capture, None, None, clock())
     if plan.scope in {"clarification", "unsupported"}:

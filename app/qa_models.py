@@ -1,4 +1,4 @@
-"""Question, generation and retained licensing answer contracts."""
+"""Question, generation, and temporary cited answer contracts."""
 
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -115,15 +115,14 @@ class SavedClaim(Contract):
     progress_citations: list[SavedProgressCitation] = Field(default_factory=list)
 
 
-class SavedAnswer(AskRequest):
-    id: int
+class QuestionAnswer(AskRequest):
     provider_name: str
     provider_type: str
     requirement_name: str | None
     topic_hint: str | None
     jurisdiction: str
     as_of: date
-    state: Literal["processing", "completed", "failed"]
+    state: Literal["completed", "failed"]
     outcome: AnswerOutcome | None
     claims: list[SavedClaim]
     explanation: str | None

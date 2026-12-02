@@ -135,9 +135,6 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
 
   function syncControls() {
     if (editorFields) editorFields.disabled = busy;
-    body.querySelectorAll(".checklist-edit-button").forEach(button => {
-      button.disabled = busy || needsRefresh || Boolean(pending) || (editId !== null && Number(button.closest(".requirement-row").dataset.requirementId) !== editId);
-    });
     body.querySelectorAll(".requirement-history-trigger").forEach(button => { button.disabled = busy; });
     body.querySelectorAll(".requirement-row").forEach(row => { row.classList.toggle("requirement-clickable", !busy); });
     if (syncDraft) syncDraft();
@@ -210,7 +207,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     editorRow = text(body, "tr", "", "requirement-editor");
     row.after(editorRow);
     const cell = text(editorRow, "td", "");
-    cell.colSpan = 6;
+    cell.colSpan = 5;
     editorCell = cell;
     editor = createChecklistEditor({requirement, choices, draft, onNewStatusChoice,
       onChange: onEditorChange,
@@ -239,7 +236,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     syncDraft = () => editor.sync({busy, pending: Boolean(pending) || commentPending(), archived: Boolean(provider?.archived_at), blocked: needsRefresh});
   }
 
-  function renderRequirementDetails(row, requirement, actionHidden) {
+  function renderRequirementDetails(row, requirement) {
     const details = requirementDetails(requirement);
     const next = row.nextElementSibling;
     const anchor = next?.classList.contains("requirement-editor") ? next : row;
@@ -256,7 +253,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       anchor.after(detailsRow);
     }
     const cell = detailsRow.firstElementChild || text(detailsRow, "td", "");
-    cell.colSpan = actionHidden ? 5 : 6;
+    cell.colSpan = 5;
     if (cell.firstElementChild !== details) cell.replaceChildren(details);
   }
 
@@ -268,7 +265,6 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     }
     body.replaceChildren();
     syncDraft = null;
-    document.getElementById("checklist-action-heading").hidden = roleSelect.value !== "manager" || Boolean(provider?.archived_at);
     if (!provider) { showNotice(); return; }
     const indicators = new Map(monitoring.requirements.map(row => [row.requirement_id, row]));
     const catalog = new Map(options.map(row => [row.requirement_id, row]));
@@ -298,18 +294,11 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       const indicator = indicators.get(requirement.id);
       const label = text(row, "td", monitoringLabel(indicator), "indicator " + (indicator.completion === "outstanding" && indicator.deadline_state === "past" ? "overdue" : indicator.completion));
       label.dataset.monitoring = "";
-      const action = text(row, "td", "");
-      action.hidden = roleSelect.value !== "manager" || Boolean(provider.archived_at);
-      if (!action.hidden) {
-        const edit = text(action, "button", "Edit", "checklist-edit-button");
-        edit.type = "button";
-        edit.addEventListener("click", () => startEdit(requirement.id));
-      }
       if (editId === requirement.id) {
         if (preservedEditor) { row.after(preservedEditor); syncDraft = preservedSync; }
         else renderEditor(row, requirement, catalog.get(requirement.id)?.statuses || [requirement.status]);
       }
-      renderRequirementDetails(row, requirement, action.hidden);
+      renderRequirementDetails(row, requirement);
     });
     placeEditor();
     syncControls();
@@ -351,8 +340,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     refreshRequirementDetails() {
       if (!provider) return;
       const requirements = new Map(provider.requirements.map(requirement => [String(requirement.id), requirement]));
-      const actionHidden = document.getElementById("checklist-action-heading").hidden;
-      body.querySelectorAll(".requirement-row").forEach(row => renderRequirementDetails(row, requirements.get(row.dataset.requirementId), actionHidden));
+      body.querySelectorAll(".requirement-row").forEach(row => renderRequirementDetails(row, requirements.get(row.dataset.requirementId)));
     },
     render(nextProvider, nextMonitoring, nextOptions) {
       if (nextProvider) needsRefresh = false;

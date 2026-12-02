@@ -230,3 +230,7 @@ body { padding-bottom: 90px; }
   .knowledge-source-identity { flex-basis: 100%; }
   .knowledge-date-fields, .knowledge-scope-row { grid-template-columns: 1fr; }
 }
+
+#licensing-guidance > summary { cursor: pointer; padding: 6px 0; }
+#licensing-guidance > summary h2 { display: inline; }
+#licensing-guidance > summary:focus-visible { outline: 2px solid #237d9e; outline-offset: 4px; }

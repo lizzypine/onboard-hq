@@ -185,7 +185,7 @@ def test_adjacent_exception_and_continuation_survive_full_rank_lists(
 
 
 def test_offline_question_rubric_retrieves_required_source_versions_and_provenance(
-    client, db_url, seeded_provider
+    captured_questions, client, db_url, seeded_provider
 ):
     from json import loads
     from pathlib import Path
@@ -242,7 +242,7 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
                 }
             )
             expected.append((version.id, chunk.id))
-        # Predetermined TestModel output exercises the citation gate and storage.
+        # Predetermined TestModel output exercises the citation gate and response.
         # The retrieved evidence set below comes from PostgreSQL, independently.
         output = {"outcome": outcome}
         if outcome in {"supported", "conflicting_guidance"}:
@@ -261,13 +261,11 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
             {"requirement_id": initial.id} if case["id"] == "dea-prerequisite" else {}
         )
         answer = ask(client, ask_body(seeded_provider, case["question"], **context))
-        import psycopg
-
-        with psycopg.connect(db_url) as conn:
-            selected = conn.execute(
-                "SELECT version_id,chunk_id FROM qa_retrieved_chunks WHERE run_id=%s AND context_order IS NOT NULL",
-                (answer["id"],),
-            ).fetchall()
+        selected = [
+            (p.chunk.version_id, p.chunk.id)
+            for p in captured_questions[-1].retrieved
+            if p.context_order is not None
+        ]
         missing = set(expected) - set(selected)
         if missing:
             failures.append((case["id"], sorted(missing)))
@@ -297,9 +295,8 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
 
 
 def test_dental_ce_retrieves_only_applicable_scope_rows_despite_initial_license_hint(
-    client, db_url, seeded_provider
+    captured_questions, client, db_url, seeded_provider
 ):
-    import psycopg
     from pydantic_ai.models.test import TestModel
 
     from app.knowledge_models import KnowledgeScope
@@ -368,30 +365,21 @@ def test_dental_ce_retrieves_only_applicable_scope_rows_despite_initial_license_
     assert answer["topic_hint"] == "dental"
     assert answer["outcome"] == "supported"
     assert answer["claims"][0]["citations"][0]["version_id"] == renewal.id
-    with psycopg.connect(db_url) as conn:
-        membership = conn.execute(
-            "SELECT version_id FROM qa_corpus_versions WHERE run_id=%s", (answer["id"],)
-        ).fetchall()
-        ranked = conn.execute(
-            "SELECT version_id,keyword_rank,vector_rank FROM qa_retrieved_chunks WHERE run_id=%s",
-            (answer["id"],),
-        ).fetchall()
-        assert {version for (version,) in membership} == {renewal.id, shared.id}
-        assert {version for version, _, _ in ranked} == {renewal.id, shared.id}
-        assert any(
-            version == renewal.id and kw and cosine for version, kw, cosine in ranked
-        )
-        assert {ned.id, mixed.id}.isdisjoint(version for version, _, _ in ranked)
-        topics = conn.execute(
-            "SELECT topic FROM qa_run_topics WHERE run_id=%s", (answer["id"],)
-        ).fetchall()
-        assert {topic for (topic,) in topics} == {
-            "dental",
-            "renewal",
-            "internal",
-            "licensing",
-            "statutory",
-        }
+    context = captured_questions[-1]
+    assert set(context.version_ids) == {renewal.id, shared.id}
+    assert {p.chunk.version_id for p in context.retrieved} == {renewal.id, shared.id}
+    assert any(
+        p.chunk.version_id == renewal.id and p.keyword_rank and p.vector_rank
+        for p in context.retrieved
+    )
+    assert {ned.id, mixed.id}.isdisjoint(p.chunk.version_id for p in context.retrieved)
+    assert set(context.topics) == {
+        "dental",
+        "renewal",
+        "internal",
+        "licensing",
+        "statutory",
+    }
 
 
 def test_newly_effective_unrelated_topic_does_not_stale_dental_answer(
@@ -443,7 +431,7 @@ def test_newly_effective_unrelated_topic_does_not_stale_dental_answer(
     answer = ask(client, ask_body(seeded_provider))
     assert answer["outcome"] == "supported"
     assert answer["outdated"] is False
-    assert client.get(f"/qa/{answer['id']}").json() == answer
+    assert client.get(f"/qa/requests/{answer['request_id']}").status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -508,9 +496,8 @@ def test_unidentified_question_family_reaches_cross_topic_source_in_either_row(
 
 
 def test_broad_questions_from_either_row_retrieve_all_configured_topics(
-    client, db_url, seeded_provider
+    captured_questions, client, db_url, seeded_provider
 ):
-    import psycopg
 
     from app.knowledge_models import KnowledgeScope
     from app.knowledge_sources import manifest
@@ -557,7 +544,7 @@ def test_broad_questions_from_either_row_retrieve_all_configured_topics(
         requirement_id = next(
             r.id for r in seeded_provider.requirements if r.name == requirement
         )
-        answer = ask(
+        ask(
             client,
             ask_body(
                 seeded_provider,
@@ -565,18 +552,13 @@ def test_broad_questions_from_either_row_retrieve_all_configured_topics(
                 requirement_id=requirement_id,
             ),
         )
-        with psycopg.connect(db_url) as conn:
-            captured = conn.execute(
-                "SELECT topic FROM qa_run_topics WHERE run_id=%s", (answer["id"],)
-            ).fetchall()
-            ranked = conn.execute(
-                "SELECT version_id,keyword_rank,vector_rank FROM qa_retrieved_chunks WHERE run_id=%s",
-                (answer["id"],),
-            ).fetchall()
-        assert {row[0] for row in captured} == by_topic.keys() | extras
-        assert {vid for vid, keyword, vector in ranked if keyword and vector} == {
-            version.id for version in versions
-        }
+        context = captured_questions[-1]
+        assert set(context.topics) == by_topic.keys() | extras
+        assert {
+            p.chunk.version_id
+            for p in context.retrieved
+            if p.keyword_rank and p.vector_rank
+        } == {version.id for version in versions}
 
 
 async def publish_education_sources(db_url, provider_type="Dentist"):
@@ -632,7 +614,7 @@ async def publish_education_sources(db_url, provider_type="Dentist"):
     ],
 )
 def test_education_questions_keep_prescriber_evidence_in_both_search_paths(
-    client, db_url, seeded_provider, question, include_dental
+    captured_questions, client, db_url, seeded_provider, question, include_dental
 ):
     from tests.test_qa import ask, ask_body
 
@@ -645,25 +627,19 @@ def test_education_questions_keep_prescriber_evidence_in_both_search_paths(
     )
     answer = ask(client, ask_body(seeded_provider, question, requirement_id=row.id))
     assert answer["topic_hint"] == "dental"
-    captured, ranked = captured_and_ranked_education_sources(db_url, answer["id"])
+    captured, ranked = captured_and_ranked_education_sources(captured_questions[-1])
     assert required <= captured
     assert required <= ranked
 
 
-def captured_and_ranked_education_sources(db_url, run_id):
-    import psycopg
-
-    with psycopg.connect(db_url) as conn:
-        captured = conn.execute(
-            "SELECT version_id FROM qa_corpus_versions WHERE run_id=%s", (run_id,)
-        ).fetchall()
-        ranks = conn.execute(
-            "SELECT version_id,keyword_rank,vector_rank FROM qa_retrieved_chunks WHERE run_id=%s",
-            (run_id,),
-        ).fetchall()
+def captured_and_ranked_education_sources(context):
     return (
-        {version for (version,) in captured},
-        {version for version, keyword, vector in ranks if keyword and vector},
+        set(context.version_ids),
+        {
+            p.chunk.version_id
+            for p in context.retrieved
+            if p.keyword_rank and p.vector_rank
+        },
     )
 
 
@@ -683,7 +659,13 @@ def captured_and_ranked_education_sources(db_url, run_id):
     ],
 )
 def test_education_search_respects_qualified_license_and_profession_only_mentions(
-    client, db_url, seeded_provider, question, provider_type, eligible_keys
+    captured_questions,
+    client,
+    db_url,
+    seeded_provider,
+    question,
+    provider_type,
+    eligible_keys,
 ):
     from app.models import StoredProvider
     from tests.fixtures.current_database import configure_catalog
@@ -701,7 +683,7 @@ def test_education_search_respects_qualified_license_and_profession_only_mention
     versions = asyncio.run(publish_education_sources(db_url, provider_type))
     answer = ask(client, ask_body(provider, question))
     assert answer["provider_type"] == provider_type
-    captured, ranked = captured_and_ranked_education_sources(db_url, answer["id"])
+    captured, ranked = captured_and_ranked_education_sources(captured_questions[-1])
     expected = {versions[key] for key in eligible_keys}
     assert captured == expected
     assert ranked == expected

@@ -1,4 +1,4 @@
-"""Ask AI stays scoped, read-only and usable while retaining cited answers."""
+"""Ask AI stays scoped, read-only and usable with temporary cited answers."""
 
 from html import escape
 from urllib.parse import urlsplit
@@ -88,11 +88,14 @@ def test_both_roles_can_ask_for_archived_providers(page, app_server, seeded_prov
             dialog.get_by_text("Cannot answer from the available information")
         ).to_be_visible()
         page.keyboard.press("Escape")
-    answers = page.request.get(
-        app_server.url + f"/providers/{seeded_provider.id}/answers"
-    ).json()
-    assert len(answers) == 2
-    assert all(answer["requirement_id"] is None for answer in answers)
+    assert (
+        page.request.get(
+            app_server.url + f"/providers/{seeded_provider.id}/answers"
+        ).status
+        == 404
+    )
+    with psycopg.connect(app_server.database_url) as connection:
+        assert connection.execute("SELECT count(*) FROM qa_runs").fetchone() == (0,)
 
 
 def test_unlabelled_official_citation_identifies_its_retained_version(page, app_server):
@@ -111,7 +114,7 @@ def test_unlabelled_official_citation_identifies_its_retained_version(page, app_
     expect(retained.get_by_role("link", name="Official source")).to_be_visible()
 
 
-def test_exact_citation_retained_after_withdrawal_and_reload(
+def test_citation_source_survives_withdrawal_but_answer_clears_on_reload(
     page, app_server, seeded_provider
 ):
     version = create_source(page, app_server, stated_revision="Synthetic edition 2")
@@ -152,14 +155,18 @@ def test_exact_citation_retained_after_withdrawal_and_reload(
     )
     assert response.ok, response.text()
     dialog = open_ask(page, app_server)
-    history = dialog.locator("summary").filter(has_text="Question history")
-    history.click()
-    dialog.get_by_role("button", name=RENEWAL_QUESTION, exact=True).click()
-    expect(dialog.get_by_text("Historical answer", exact=True)).to_be_visible()
-    expect(dialog.get_by_text("AI-generated answer", exact=True)).to_be_visible()
-    expect(dialog.get_by_text("Outdated guidance", exact=True)).to_be_visible()
-    dialog.get_by_text("[1] Internal licensing guide", exact=True).click()
-    expect(dialog.locator("blockquote")).to_have_text(QUOTE)
+    expect(dialog.locator("#ask-answer")).to_be_empty()
+    expect(dialog.get_by_text("Question history", exact=True)).to_have_count(0)
+    send(dialog, RENEWAL_QUESTION)
+    expect(
+        dialog.get_by_text("Cannot answer from the available information")
+    ).to_be_visible()
+    assert (
+        page.request.get(app_server.url + f"/knowledge/versions/{version}").json()[
+            "status"
+        ]
+        == "withdrawn"
+    )
     page.keyboard.press("Escape")
     page.get_by_role("button", name="All update history", exact=True).click()
     expect(page.locator("#history-entries")).to_have_text("No saved updates yet.")
@@ -208,13 +215,14 @@ def test_answer_outcomes_and_untrusted_questions(
     assert page.evaluate("window.injected") is None
 
 
-def test_close_reopen_reconciles_once_and_changed_input_gets_new_uuid(
+def test_close_reopen_discards_late_answer_and_next_question_has_new_uuid(
     page, app_server, seeded_provider
 ):
+    from tests.e2e.test_input_ai_feedback import hold_response
+
     publish_source(page, app_server, create_source(page, app_server))
     dialog = open_ask(page, app_server)
-    posted = []
-    checked = []
+    posted, checked = [], []
     page.on(
         "request",
         lambda req: (
@@ -227,39 +235,22 @@ def test_close_reopen_reconciles_once_and_changed_input_gets_new_uuid(
         "request",
         lambda req: checked.append(req.url) if "/qa/requests/" in req.url else None,
     )
-    # Let Playwright observe the committed response while Ask AI is still waiting.
-    deliver_response = page.evaluate_handle("""() => {
-        const fetch = window.fetch.bind(window);
-        let deliver;
-        const held = new Promise(resolve => { deliver = resolve; });
-        window.fetch = async (path, options) => {
-            if (path !== "/qa/ask") return fetch(path, options);
-            window.fetch = fetch;
-            const response = await fetch(path, options);
-            await held;
-            return response;
-        };
-        return deliver;
-    }""")
+    release = hold_response(page, "/qa/ask")
     with page.expect_response("**/qa/ask") as completed:
         send(dialog, RENEWAL_QUESTION)
-    assert completed.value.ok, completed.value.text()
-    assert completed.value.json()["state"] == "completed"
+    assert completed.value.ok
     expect(
         dialog.get_by_text("Preparing an AI-generated answer…", exact=True)
     ).to_be_visible()
     page.keyboard.press("Escape")
-    expect(page.locator("#ask-answer")).to_have_attribute("aria-busy", "false")
     page.get_by_role("button", name="Ask AI", exact=True).click()
-    expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
+    release.evaluate("release => release()")
+    expect(dialog.locator("#ask-answer")).to_be_empty()
     expect(dialog.locator(".ask-spinner")).to_be_hidden()
-    assert len(posted) == 1
-    assert checked == [app_server.url + f"/qa/requests/{posted[0]['request_id']}"]
-    deliver_response.evaluate("deliver => deliver()")
+    assert len(posted) == 1 and checked == []
     send(dialog, "How much CE do I personally have left?")
     expect(dialog.get_by_text("More information needed", exact=True)).to_be_visible()
-    assert len(posted) == 2
-    assert posted[0]["request_id"] != posted[1]["request_id"]
+    assert len(posted) == 2 and posted[0]["request_id"] != posted[1]["request_id"]
     assert all(body["provider_id"] == seeded_provider.id for body in posted)
 
 
@@ -298,20 +289,15 @@ def test_provider_switch_during_answer_does_not_show_previous_provider(
     expect(dialog.get_by_text("Supported answer", exact=True)).to_have_count(0)
     expect(dialog.locator(".ask-spinner")).to_be_hidden()
     expect(dialog.locator("#ask-answer")).to_have_attribute("aria-busy", "false")
-    dialog.get_by_text("Question history", exact=False).click()
-    expect(dialog.get_by_text("No saved questions yet.")).to_be_visible()
+    expect(dialog.get_by_text("Question history", exact=True)).to_have_count(0)
     page.keyboard.press("Escape")
     provider.select_option(str(seeded_provider.id))
     trigger.click()
     expect(dialog.get_by_label("What would you like to know?")).to_have_value("")
-    if not dialog.get_by_role("button", name=RENEWAL_QUESTION, exact=True).is_visible():
-        dialog.get_by_text("Question history", exact=False).click()
-    expect(
-        dialog.get_by_role("button", name=RENEWAL_QUESTION, exact=True)
-    ).to_be_visible()
+    expect(dialog.locator("#ask-answer")).to_be_empty()
 
 
-def test_general_question_preserves_update_review_and_edit_drafts(
+def test_general_question_preserves_update_and_pending_review_drafts(
     page, app_server, seeded_provider
 ):
     load_dashboard(page, app_server)
@@ -320,10 +306,6 @@ def test_general_question_preserves_update_review_and_edit_drafts(
     page.get_by_role("button", name="Analyze update").click()
     expect(page.get_by_text("1 pending suggestion", exact=True)).to_be_visible()
     page.get_by_label("Simulated role").select_option("manager")
-    drug = page.get_by_role("row").filter(has_text="Drug screening").first
-    drug.get_by_role("button", name="Edit", exact=True).click()
-    schedule = page.locator("#checklist-scheduled-date")
-    schedule.fill("2026-11-20")
     update.fill("Unsubmitted synthetic update")
     action = page.get_by_role("button", name="Ask AI", exact=True)
     expect(action).to_be_visible()
@@ -337,7 +319,6 @@ def test_general_question_preserves_update_review_and_edit_drafts(
     assert sent.value.post_data_json["provider_id"] == seeded_provider.id
     page.keyboard.press("Escape")
     expect(action).to_be_focused()
-    expect(schedule).to_have_value("2026-11-20")
     expect(update).to_have_value("Unsubmitted synthetic update")
     expect(page.get_by_role("article", name="Drug screening")).to_contain_text(
         "Drug screening completed."
@@ -377,26 +358,11 @@ def test_phone_dialog_contained_scroll_and_safe_quote(page, app_server):
     )
 
 
-def test_general_launcher_preserves_editor_focus_and_pending_draft(
+def test_requirement_dialog_guards_its_draft_before_opening_general_launcher(
     page, app_server, seeded_provider
 ):
-    with psycopg.connect(app_server.database_url) as connection:
-        for requirement in seeded_provider.requirements:
-            if requirement.name in ("Hawaii dental license", "State NED license"):
-                connection.execute(
-                    "UPDATE requirements SET deadline='2026-10-01' WHERE id=%s",
-                    (requirement.id,),
-                )
-    bindings = []
-    page.on(
-        "request",
-        lambda req: (
-            bindings.append(req.url) if "/requirement-topics" in req.url else None
-        ),
-    )
     load_dashboard(page, app_server)
-    update = page.get_by_label("Original update", exact=True)
-    update.fill("Drug screening completed.")
+    page.get_by_label("Original update").fill("Drug screening completed.")
     page.get_by_role("button", name="Analyze update").click()
     expect(page.get_by_text("1 pending suggestion", exact=True)).to_be_visible()
     page.get_by_label("Simulated role").select_option("manager")
@@ -405,42 +371,31 @@ def test_general_launcher_preserves_editor_focus_and_pending_draft(
     )
     correction.select_option("Incomplete")
     row = page.locator(".requirement-row").filter(has_text="Drug screening")
-    row.get_by_role("button", name="Edit", exact=True).click()
-    input_date = page.locator("#checklist-scheduled-date")
-    input_date.fill("2026-11-20")
-    input_date.focus()
-    expect(
-        page.get_by_role("button", name="Ask about this requirement", exact=True)
-    ).to_have_count(0)
-    expect(input_date).to_have_value("2026-11-20")
-    expect(input_date).to_be_focused()
-    expect(correction).to_have_value("Incomplete")
-    expect(row.locator("xpath=following-sibling::tr[2]")).to_contain_text(
-        "Drug screening completed."
-    )
+    row.get_by_role("button", name="Drug screening", exact=True).click()
+    field = page.locator("#checklist-scheduled-date")
+    field.fill("2026-11-20")
+    page.locator("#history-dialog").get_by_role(
+        "combobox", name="Checklist status"
+    ).focus()
+    page.once("dialog", lambda prompt: prompt.dismiss())
+    page.keyboard.press("Escape")
+    expect(page.locator("#history-dialog")).to_be_visible()
+    expect(field).to_have_value("2026-11-20")
+    page.once("dialog", lambda prompt: prompt.accept())
+    page.keyboard.press("Escape")
     trigger = page.get_by_role("button", name="Ask AI", exact=True)
     trigger.click()
     dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
     expect(dialog.locator("#ask-scope")).to_contain_text(seeded_provider.name)
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
-    expect(input_date).to_have_value("2026-11-20")
     expect(correction).to_have_value("Incomplete")
-    expect(row.locator("xpath=following-sibling::tr[2]")).to_contain_text(
-        "Drug screening completed."
-    )
-    assert bindings == []
 
 
-def test_processing_question_after_reload_can_stay_in_history_during_a_new_ask(
+def test_interrupted_question_is_not_recovered_after_reload_and_can_be_asked_again(
     page, app_server, seeded_provider
 ):
-    from app.database import create_pool
-    from app.qa_models import AskRequest
-    from app.repository.qa import QARepository
-    from tests.fixtures.current_database import run_async
-
-    posted = []
+    posted, recovery = [], []
     page.on(
         "request",
         lambda req: (
@@ -449,53 +404,37 @@ def test_processing_question_after_reload_can_stay_in_history_during_a_new_ask(
             else None
         ),
     )
+    page.on(
+        "request",
+        lambda req: (
+            recovery.append(req.url)
+            if "/qa/requests/" in req.url or req.url.endswith("/answers")
+            else None
+        ),
+    )
+    dialog = open_ask(page, app_server)
 
-    def interrupt_after_claim(route):
-        request = AskRequest.model_validate(route.request.post_data_json)
-
-        async def claim():
-            async with create_pool(app_server.database_url) as pool:
-                await QARepository(pool).claim(request, app_server.as_of)
-
-        run_async(claim)
+    def lose_response(route):
+        response = route.fetch()
+        assert response.ok
         route.abort()
 
-    dialog = open_ask(page, app_server)
-    page.route("**/qa/ask", interrupt_after_claim, times=1)
+    page.route("**/qa/ask", lose_response, times=1)
     send(dialog, RENEWAL_QUESTION)
-    check = dialog.get_by_role("button", name="Check for answer")
-    expect(check).to_be_visible()
-    request_url = app_server.url + "/qa/requests/" + posted[0]["request_id"]
-    with page.expect_response(request_url) as checked:
-        check.click()
-    original = checked.value.json()
-    assert original["state"] == "processing"
+    expect(dialog.get_by_role("status")).to_contain_text("Please ask again")
+    expect(dialog.get_by_role("button", name=ASK)).to_be_enabled()
+    expect(dialog.get_by_role("button", name="Check for answer")).to_have_count(0)
+    with psycopg.connect(app_server.database_url) as conn:
+        assert conn.execute("SELECT count(*) FROM qa_runs").fetchone() == (0,)
     page.reload()
-    with page.expect_response(request_url) as restored:
-        page.get_by_role("button", name="Ask AI", exact=True).click()
-    assert restored.value.json() == original
-    expect(dialog.get_by_role("status")).to_contain_text("still processing")
-    expect(check).to_be_visible()
-    expect(dialog.locator(".ask-spinner")).to_be_hidden()
-
-    dialog.get_by_role("button", name="Start a new question").click(timeout=3000)
-    expect(dialog.get_by_label("What would you like to know?")).to_be_focused()
-    expect(dialog.get_by_role("button", name=ASK)).to_be_disabled()
-    assert len(posted) == 1
+    page.get_by_role("button", name="Ask AI", exact=True).click()
+    expect(dialog.get_by_label("What would you like to know?")).to_have_value("")
     send(dialog, "Which DEA forms are used?")
     expect(
         dialog.get_by_text("Cannot answer from the available information")
     ).to_be_visible()
-    assert len(posted) == 2
-    assert posted[1]["request_id"] != original["request_id"]
-    assert posted[1]["provider_id"] == seeded_provider.id
-    dialog.get_by_text("Question history", exact=True).click()
-    with page.expect_response(app_server.url + f"/qa/{original['id']}") as historical:
-        dialog.get_by_role("button", name=RENEWAL_QUESTION, exact=True).click()
-    assert historical.value.json() == original
-    expect(dialog.locator("#ask-answer")).to_contain_text("still processing")
-    assert page.request.get(request_url).json() == original
-    assert len(posted) == 2
+    assert len(posted) == 2 and posted[0]["request_id"] != posted[1]["request_id"]
+    assert recovery == []
 
 
 def test_knowledge_metadata_uses_hawaii_day_and_preserves_effective_dates(

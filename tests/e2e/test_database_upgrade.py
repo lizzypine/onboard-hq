@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from tests.database import ROOT, disposable_database
 from tests.e2e.conftest import AppServer
+from tests.e2e.requirement_ui import close_requirement
 from tests.e2e.test_checklist_edits import editor, row
 from tests.e2e.test_provider_creation import fill_form, save_form
 from tests.fixtures.cutover import dump_database, extract_legacy, restore_database
@@ -140,12 +141,13 @@ def test_real_old_browser_cutover_preserves_history_and_all_current_flows(
     card = page.get_by_role("article", name="Drug screening", exact=True).first
     card.get_by_role("button", name="Approve", exact=True).click()
     expect(row(page)).to_contain_text("Completed")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_label("Deadline", exact=True).fill("2026-12-01")
     group.get_by_role("button", name="Save changes", exact=True).click()
     expect(page.locator("#checklist-status")).to_contain_text("Checklist changes saved")
     expect(row(page)).to_contain_text("2026-12-01")
+    close_requirement(page)
     page.get_by_role("button", name="Add provider", exact=True).click()
     form = page.locator("#provider-form")
     fill_form(form, provider["name"], "")

@@ -117,9 +117,7 @@ def test_typing_comment_clears_only_an_untouched_confirmed_original(
         from tests.e2e.test_checklist_edits import row
 
         page.get_by_label("Simulated role", exact=True).select_option("manager")
-        row(page).get_by_role(
-            "button", name="Edit" if entry == "inline" else "Drug screening", exact=True
-        ).click()
+        row(page).get_by_role("button", name="Drug screening", exact=True).click()
         group = page.get_by_role("group", name="Edit Drug screening", exact=True)
     group.get_by_label("Add a comment (optional)", exact=True).fill(
         "A synthetic comment"
@@ -127,17 +125,12 @@ def test_typing_comment_clears_only_an_untouched_confirmed_original(
     expect(original).to_have_value("" if restore_submitted_value else UPDATE)
 
 
-def test_current_and_historical_answers_show_ai_generation(page, app_server):
+def test_current_answer_shows_ai_generation_without_history(page, app_server):
     dialog = open_ask(page, app_server)
     send(dialog, PROGRESS_QUESTION)
     expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
     expect(dialog.get_by_text(AI_LABEL, exact=True)).to_be_visible()
-    dialog.get_by_text("Question history", exact=True).click()
-    dialog.locator("#ask-history-items").get_by_role(
-        "button", name=PROGRESS_QUESTION, exact=True
-    ).click()
-    expect(dialog.get_by_text("Historical answer", exact=True)).to_be_visible()
-    expect(dialog.get_by_text(AI_LABEL, exact=True)).to_be_visible()
+    expect(dialog.get_by_text("Question history", exact=True)).to_have_count(0)
 
 
 @pytest.mark.parametrize("reduced_motion", ["no-preference", "reduce"])
@@ -181,7 +174,10 @@ def test_waiting_stops_after_an_unconfirmed_answer(page, app_server):
     page.route("**/qa/ask", lambda route: route.abort(), times=1)
     send(dialog, PROGRESS_QUESTION)
     expect(dialog.get_by_role("status")).to_contain_text("Service unavailable")
-    expect(dialog.get_by_role("button", name="Check for answer")).to_be_visible()
+    expect(dialog.get_by_role("button", name="Check for answer")).to_have_count(0)
+    expect(
+        dialog.get_by_role("button", name="Ask question", exact=True)
+    ).to_be_enabled()
     expect(dialog.locator("#ask-answer")).to_have_attribute("aria-busy", "false")
     expect(dialog.get_by_label("What would you like to know?")).to_have_value(
         PROGRESS_QUESTION
@@ -191,33 +187,26 @@ def test_waiting_stops_after_an_unconfirmed_answer(page, app_server):
     expect(dialog.get_by_role("status")).to_contain_text("Service unavailable")
 
 
-def test_selecting_history_stops_waiting_and_preserves_the_selected_answer(
+def test_close_stops_waiting_and_late_response_does_not_replace_new_answer(
     page, app_server
 ):
     page.clock.install()
     dialog = open_ask(page, app_server)
-    send(dialog, PROGRESS_QUESTION)
-    expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
-    dialog.get_by_text("Question history", exact=True).click()
-    retained = dialog.locator("#ask-history-items").get_by_role(
-        "button", name=PROGRESS_QUESTION, exact=True
-    )
-    expect(retained).to_be_visible()
     release = hold_response(page, "/qa/ask")
-    with page.expect_response("**/qa/ask") as saved:
-        send(dialog, "What is outstanding?")
-    assert saved.value.ok, saved.value.text()
-    retained.click()
-    historical = dialog.get_by_text("Historical answer", exact=True)
-    expect(historical).to_be_visible()
-    expect(dialog.locator(".ask-spinner")).to_be_hidden()
+    with page.expect_response("**/qa/ask"):
+        send(dialog, PROGRESS_QUESTION)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Ask AI", exact=True).click()
+    send(dialog, "Which DEA forms are used?")
+    expect(
+        dialog.get_by_text("Cannot answer from the available information", exact=True)
+    ).to_be_visible()
+    release.evaluate("release => release()")
     page.clock.fast_forward(10_000)
+    expect(dialog.locator(".ask-spinner")).to_be_hidden()
     expect(dialog.get_by_text(STILL_WORKING, exact=True)).to_have_count(0)
-
-    with page.expect_response("**/providers/*/answers"):
-        release.evaluate("release => release()")
-    expect(historical).to_be_visible()
-    expect(dialog.locator("#ask-answer")).to_contain_text(PROGRESS_QUESTION)
+    expect(dialog.locator("#ask-answer")).to_contain_text("Which DEA forms are used?")
+    expect(dialog.locator("#ask-answer")).not_to_contain_text(PROGRESS_QUESTION)
 
 
 def test_planner_only_result_preserves_its_outcome_and_ai_label(page, app_server):

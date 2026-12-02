@@ -12,6 +12,9 @@ PAGE = """<!doctype html>
     body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8;
       color: #172b3a; line-height: 1.5; }
     main { max-width: 1000px; margin: auto; padding: 24px; }
+    body[data-demo-role="manager"] { background: #fff6e5; }
+    .manager-mode { display: inline-block; margin-left: 12px; padding: 5px 10px; border-radius: 5px; background: #ffedc2; color: #624600; font-weight: 600; }
+    .manager-mode[hidden] { display: none; }
     section { background: white; border: 1px solid #cbd5df; border-radius: 8px;
       padding: 20px; margin: 20px 0; }
     h1, h2, h3, h4 { line-height: 1.25; }
@@ -102,12 +105,12 @@ PAGE = """<!doctype html>
       .monitoring-counts { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
-  <link rel="stylesheet" href="/static/knowledge.css?v=2">
+  <link rel="stylesheet" href="/static/knowledge.css?v=3">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
-  <link rel="stylesheet" href="/static/history.css?v=7">
-  <script src="/static/onboarding.js?v=16" type="module"></script>
+  <link rel="stylesheet" href="/static/history.css?v=8">
+  <script src="/static/onboarding.js?v=17" type="module"></script>
 </head>
-<body>
+<body data-demo-role="proposer">
 <main>
   <h1>Onboard HQ</h1>
   <p>Provider onboarding dashboard</p>
@@ -116,7 +119,7 @@ PAGE = """<!doctype html>
   <section aria-labelledby="role-heading">
     <h2 id="role-heading">Demo role</h2>
     <label for="demo-role">Simulated role</label>
-    <select id="demo-role"><option value="proposer">Non-manager</option><option value="manager">Manager</option></select>
+    <select id="demo-role"><option value="proposer">Non-manager</option><option value="manager">Manager</option></select><span id="manager-mode" class="manager-mode" hidden>Manager mode</span>
     <p class="notice">Anyone can propose an update. Manager mode can add providers, edit checklist
       statuses and dates, archive or restore providers, and approve, correct, or reject suggestions. This switch simulates a role; it does not verify identity.</p>
   </section>
@@ -182,7 +185,7 @@ PAGE = """<!doctype html>
       <table aria-label="Onboarding checklist">
         <thead><tr><th scope="col">Requirement</th><th scope="col">Status</th>
           <th scope="col" data-date-help>Expected completion date</th><th scope="col">Deadline</th>
-          <th scope="col">Monitoring</th><th scope="col" id="checklist-action-heading" hidden>Action</th></tr></thead>
+          <th scope="col">Monitoring</th></tr></thead>
         <tbody id="requirements"></tbody>
       </table>
     </div>
@@ -194,7 +197,7 @@ PAGE = """<!doctype html>
     <p id="update-help">Enter free text about any part of this candidate's onboarding status. Items will be reviewed for updates.</p>
     <form id="update-form" action="/updates/analyze" method="post">
       <label for="update-text">Original update</label>
-      <textarea id="update-text" required aria-describedby="update-help" placeholder="Enter a synthetic onboarding update"></textarea>
+      <textarea id="update-text" required aria-describedby="update-help" placeholder="Enter an onboarding update"></textarea>
       <div class="actions"><button class="primary" id="submit-update" type="submit" disabled>Analyze update</button></div>
     </form>
     <p id="request-status" role="status" aria-live="polite">Loading saved data…</p>
@@ -229,16 +232,20 @@ PAGE = """<!doctype html>
       <p id="history-comment-status" role="status" aria-live="polite"></p>
       <div id="history-comment-editor"></div>
       <section id="history-section" aria-labelledby="history-section-heading">
-        <div class="history-section-title"><h3 id="history-section-heading">Update history</h3>
-          <button type="button" id="refresh-history">Refresh history</button></div>
+        <h3 id="history-global-heading" hidden>Saved activity</h3>
+        <details id="history-disclosure">
+        <summary><h3 id="history-section-heading">Update history</h3></summary>
+        <div class="history-section-title"><button type="button" id="refresh-history">Refresh history</button></div>
         <p id="history-status" role="status" aria-live="polite"></p>
         <div id="history-entries"></div>
+        </details>
       </section>
     </div>
     <footer><button type="button" data-close-history>Close</button></footer>
   </dialog>
   <section id="knowledge-sources" aria-labelledby="sources-heading" hidden>
-    <h2 id="sources-heading">Manage licensing guidance</h2>
+    <details id="licensing-guidance">
+    <summary><h2 id="sources-heading">Manage licensing guidance</h2></summary>
     <p class="knowledge-muted">Review and publish sources for licensing questions.</p>
     <p id="source-catalog-status" class="knowledge-status" role="status"></p>
     <div id="source-catalog"></div>
@@ -247,6 +254,7 @@ PAGE = """<!doctype html>
       <button type="button" id="check-source-operation" hidden>Check source operation</button>
       <button type="button" id="dismiss-source-operation" hidden>Dismiss unconfirmed operation</button>
     </div>
+    </details>
   </section>
   <div id="ask-launcher" class="ask-launcher">
     <button id="open-ask" class="primary ask-trigger" type="button" aria-haspopup="dialog" disabled>
@@ -265,7 +273,7 @@ PAGE = """<!doctype html>
     <header class="knowledge-dialog-header">
       <h2 id="ask-heading">Ask AI</h2>
       <button type="button" class="knowledge-close" aria-label="Close Ask AI">×</button>
-      <p id="ask-description" class="knowledge-muted">Answers from approved licensing sources and saved onboarding records. Answers do not change the checklist.</p>
+      <p id="ask-description" class="knowledge-muted">Answers from approved licensing sources and saved onboarding records. Answers do not change the checklist. Questions and answers are temporary and clear when this window closes.</p>
     </header>
     <div class="knowledge-dialog-body">
       <p id="ask-scope" class="knowledge-context"></p>
@@ -285,15 +293,7 @@ PAGE = """<!doctype html>
         <p id="ask-status" class="knowledge-status" role="status" aria-live="polite"></p>
         <span class="ask-elapsed knowledge-muted" aria-hidden="true" hidden></span>
       </div>
-      <div class="knowledge-actions">
-        <button type="button" id="check-answer" hidden>Check for answer</button>
-        <button type="button" id="dismiss-question" hidden>Start a new question</button>
-      </div>
       <div id="ask-answer" class="knowledge-answer" aria-live="polite" aria-busy="false"></div>
-      <details id="ask-history" class="knowledge-history">
-        <summary>Question history</summary>
-        <div id="ask-history-items"></div>
-      </details>
     </div>
   </dialog>
   <dialog id="source-dialog" class="knowledge-dialog" aria-labelledby="source-heading">

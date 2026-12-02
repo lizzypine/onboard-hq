@@ -188,38 +188,38 @@ any issues, choose supported topics, confirm review, then select **Publish
 reviewed version**. The internal guide is imported as a draft with unresolved
 items. Publish it only after resolving those items. To remove published guidance
 from new questions, open its version and confirm **Withdraw version**.
-Historical answers still cite the retained version. If an operation response is
+Current answer citations can still open the retained source version. If an operation response is
 interrupted, **Check source operation** looks up its saved receipt.
 
 The embedding adapter shares the configured gateway/token. Its default model is `text-embedding-3-small`, version `1`, with 1536 dimensions. After changing `EMBEDDING_MODEL`, `EMBEDDING_VERSION` or `EMBEDDING_DIMENSIONS`, explicitly run `uv run --env-file .env python -m app.knowledge_sources activate-space` against the intended development database. It embeds published passages outside transactions and activates the new space after all vectors are ready. A concurrent publication requires restarting the reindex.
 
-## Saved licensing questions
+## Temporary Ask AI answers
 
-The licensing QA migration adds six tables for questions, captured topics and source versions,
-retrieval ranks, claims and citations. Both simulated roles can open **Ask AI**
-beside the checklist heading for an active or archived provider. Requirements
-with configured licensing bindings also offer **Ask about this requirement**.
-Applicable sources must be published before Ask AI can cite them. The server derives Hawaii and
-the selected provider type. Clear question intent selects related topics. Broad and
-unrecognized questions search all supported topics within the selected provider scope.
-A linked requirement provides context for the answer. Both search paths use the same
-reviewed type, jurisdiction, topic and effective-period scope.
+Both simulated roles can open the bottom-right **Ask AI** launcher for an active
+or archived provider. Questions can use approved licensing guidance, saved
+onboarding progress, and explicitly reported handoffs. Answers are read-only and
+include exact citations. Source management stays in the initially collapsed
+**Manage licensing guidance** section in Manager mode.
 
-`POST /qa/ask` uses a new UUID `request_id`, the selected integer `provider_id`,
-an optional `requirement_id` belonging to that provider, and the question.
-`GET /qa/requests/{request_id}` reconciles an interrupted response.
-`GET /qa/{answer_id}` reopens a retained answer, and
-`GET /providers/{provider_id}/answers` lists that provider’s question history.
-Identical submissions return the existing result or processing receipt. Reusing
-a request UUID with changed input returns 409. Each answer records its outcome,
-claims and exact retained citations. Service failures have a distinct outcome.
-A source change or date change that affects applicability can mark a retained
-answer outdated. Ask a new question with a new UUID for current guidance.
-If **Check for answer** finds a question still processing, select **Start a new
-question** to ask independently. The first question remains available in
-**Question history**, where you can check its status and open its original
-citations. Questions and answers are separate from onboarding progress and review
-history. Saved licensing substeps are future work.
+`POST /qa/ask` accepts a UUID `request_id`, the selected integer `provider_id`, an
+optional provider-owned `requirement_id`, and the question. Existing callers
+default to licensing; the dashboard sends `mode: "unified"`. The server derives
+the provider type and Hawaii date, and both retrieval paths enforce reviewed
+provider type, jurisdiction, topic, and effective-period scope.
+
+New questions, plans, captured evidence, retrieved candidates, answers, and their
+citations are not stored in the application database. Each request captures its
+evidence in memory and returns a temporary answer. Source originals, published
+versions, onboarding records, and their audit history remain stored. Existing
+legacy question tables and records remain in the schema; there is no cleanup or
+migration in this change and no public question-history or recovery GET route.
+
+Closing Ask AI, changing provider, or reloading clears the current question and
+answer. If a response is interrupted, explicitly ask again. There are no automatic
+retries or saved-question recovery. A request UUID correlates the response and does
+not deduplicate future submissions. Changes to saved evidence during generation
+produce a freshness warning; ask again for current facts. Configured model gateway
+retention is separate from this application's database behavior.
 
 The licensing question fixtures exercise exact hybrid retrieval and citation
 plumbing using source-bound excerpts, deterministic embeddings and TestModel

@@ -22,6 +22,7 @@ def manager_section(page, server):
     page.get_by_label("Simulated role").select_option("manager")
     assert section.count() == 1, "Manager mode must expose the guidance catalog."
     expect(section).to_be_visible()
+    section.locator("#licensing-guidance > summary").click()
     return section
 
 

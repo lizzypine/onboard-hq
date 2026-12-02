@@ -709,7 +709,7 @@ shared template membership.
 
 ## Licensing substeps and knowledge
 
-The [Licensing Substeps and Ask AI design](superpowers/specs/2026-11-22-licensing-knowledge-design.md) covers source management, question answering and proposed substeps. Migration `20261122000200_knowledge_sources.sql` implements the source foundation. Migration `20261122000300_knowledge_answers.sql` implements question answering and citation retention. Assigned substeps remain a separate proposal.
+The [Licensing Substeps and Ask AI design](superpowers/specs/2026-11-22-licensing-knowledge-design.md) covers source management, question answering and proposed substeps. Migration `20261122000200_knowledge_sources.sql` implements the source foundation. Migration `20261122000300_knowledge_answers.sql` implements the legacy question/citation schema, which remains in `db/schema.sql`. Assigned substeps remain a separate proposal.
 
 ### Implemented source foundation
 
@@ -730,7 +730,34 @@ PostgreSQL 18 with pgvector 0.8.7 stores original content, passages, PostgreSQL 
 
 The source byte limit is 16 MiB. Original bytes and their generated SHA-256 checksum stay in PostgreSQL. Drafts retain text and section/page offsets. Published, superseded and withdrawn evidence is immutable. Manager operations have UUID retry identities, payload fingerprints and saved receipts. Publication locks the corpus, verifies the draft revision, stores complete validated active-space vectors and changes both active versions atomically. Withdrawing a version preserves its original and chunks.
 
-### Implemented question and citation relations
+### Temporary questions and legacy citation relations
+
+The [dashboard simplification design](superpowers/specs/2026-12-01-dashboard-simplification-design.md)
+supersedes question retention in the earlier licensing and unified Ask AI designs.
+`POST /qa/ask` now captures evidence in memory, returns one temporary cited answer,
+and performs no question-owned database writes in either mode. The browser clears
+questions and answers on close, provider change, or reload. There is no question
+history, server cache, saved-answer GET route, UUID recovery receipt, or automatic
+replay. A UUID correlates only the immediate response; asking again performs new
+work against current saved evidence.
+
+Read-only repeatable-read transactions capture provider/checklist/history and
+eligible licensing version IDs coherently. Source text is loaded only for licensing
+or mixed retrieval; a content-reading outage does not block a pure progress answer
+or the progress portion of a mixed answer. Connections are released before outbound
+model/embedding calls. Exact quoted citations are assembled from that request's
+captured evidence. A final read checks current progress fingerprints, Hawaii date,
+and source eligibility so changes during generation produce freshness warnings.
+Reviewed source originals and versions remain stored, allowing View retained source.
+
+The following legacy tables, their immutability constraints, and existing records
+remain implemented in `db/schema.sql`; the new request path never populates them.
+The unified progress tables below have the same legacy status. There is no schema
+migration, historical-data deletion, or Neon operation in this change. Cleanup of
+existing questions is a separate decision. Onboarding updates, suggestions, reviews,
+manual edit history, and comments retain their existing persistent storage.
+
+#### Legacy schema
 
 | Implemented relation | One row stores |
 | --- | --- |
@@ -762,15 +789,10 @@ so saved citations do not depend on a remote PDF remaining at the same URL. The 
 Internal contact text is approved procedure evidence, not a provider's personal
 onboarding record. No real employee forms or filled applications enter the corpus.
 
-Each QA run captures its eligible version membership and corpus token, and retains
-candidates, claims, and citations with foreign keys to immutable evidence. Recheck
-corpus eligibility before publishing an in-flight answer. A changed corpus marks
-that result outdated and requires explicit re-asking, not automatic model replay.
-Saved historical answers remain labeled historical when sources change. A retry of
-the same request and normalized input reads the same retained record. Conflicting
-reuse returns 409. An archived provider can still ask. A worker interrupted before
-a terminal write can leave a retained processing receipt for reconciliation. Identical
-POST retries also read that receipt.
+Legacy QA runs stored eligible version membership, candidates, claims, citations,
+and UUID processing/terminal receipts. Those records remain subject to their SQL
+integrity and provider-root deletion boundaries but are no longer exposed by the
+application. Archived providers can still ask temporary questions.
 
 Both search paths use the same captured published version IDs. Each version needs
 one reviewed scope row matching provider type, jurisdiction and one captured topic.
@@ -781,23 +803,24 @@ intent selects a topic family. Ambiguous and unrecognized questions search all
 supported topics within the provider scope. The requirement hint provides answer
 context. A source can retain an unresolved topic in draft. Publication uses the
 same configured vocabulary as retrieval and checks every topic before embedding.
-Later eligibility checks use the retained topic rows. The vector path uses the
+Current-request eligibility checks use the captured in-memory topics. The vector path uses the
 captured active space. Each path keeps at most 20 ranks. Reciprocal rank fusion
 uses a constant of 60. Generation receives at most 12 passages and 24,000 passage
 characters, with room reserved for adjacent same-section qualifications. The
-answer agent has no mutation or network tools. Stored citations keep only references
-and exact spans. Response metadata comes from the immutable source records. A changed
-corpus revision or effective-period eligibility marks the result outdated on save or
-read. Offline fixtures check retrieval and citation structure. Live semantic quality
+answer agent has no mutation or network tools. Temporary response citations use exact
+source references and spans. Response metadata comes from the immutable source records. A changed
+corpus revision or effective-period eligibility marks the result outdated before it is returned. Offline fixtures check retrieval and citation structure. Live semantic quality
 requires a separate authorized evaluation.
 
-### Unified Ask AI evidence target
+### Unified Ask AI evidence and legacy schema
 
 The [Ask AI onboarding design](superpowers/specs/2026-11-29-ask-ai-onboarding-design.md)
 extends licensing questions with saved onboarding progress and cited handoff
 reports. Migration `20261129000100_qa_progress.sql` implements the following
 relations in the generated local `db/schema.sql` snapshot. It has not been applied
 to Neon by this implementation; changing Neon requires separate authorization.
+These relations describe the legacy schema; current unified questions use temporary
+request-local captures under **Temporary questions and legacy citation relations**.
 
 | Implemented relation | One row stores |
 | --- | --- |
@@ -807,14 +830,14 @@ to Neon by this implementation; changing Neon requires separate authorization.
 | `qa_question_plans` | The immutable structured evidence scope, clarification reason, responsibility intent, and planning-model identity. |
 | `qa_progress_citations` | One answer claim's exact end-exclusive span in supplied progress evidence, separate from licensing citations. |
 
-`qa_runs` remains the UUID claim and immutable terminal-answer identity. Its mode
-defaults to licensing for existing callers; the single question box sends unified
-mode. Mode is part of immutable retry identity. A terminal flag records unavailable
-licensing guidance for mixed answers without suppressing supported progress.
-Capture proposed start/archive state and the question timestamp; checklist rows
-retain exact requirement membership, status, dates, deadline, and version.
-Compute monitoring from those rows with the captured Hawaii date and an explicit
-rules-version identity; no stored dashboard counts are added.
+The legacy `qa_runs` relation provided the UUID claim and immutable terminal-answer
+identity. Current POST requests still default to licensing and the single question
+box sends unified mode, but neither mode writes that relation or provides durable
+retry semantics. Mixed answers indicate unavailable licensing guidance without
+suppressing supported progress. Temporary captures include proposed start/archive
+state and question time; checklist rows include exact requirement membership,
+status, dates, deadline, version, and captured custom vocabulary identity.
+Monitoring is computed using the captured Hawaii date and rules version.
 
 Each supplied history row retains exact source update/suggestion/review/edit IDs,
 the review state at capture, its actual event timestamp, and supplied excerpt
@@ -838,12 +861,13 @@ excerpt with exact support references/spans. Terminal guards require valid progr
 or licensing citations for every affirmative claim; quote checks and ownership
 foreign keys remain enforced. Unified terminal answers allow up to 240 constructed
 and cited claims for larger checklists; licensing generation and legacy terminal
-answers retain their 12-claim limit. All captures and terminal answers remain
-immutable and follow provider-root cascade deletion.
+answers retain their 12-claim limit. Legacy persisted captures and terminal answers remain
+immutable and follow provider-root cascade deletion. New evidence and answers exist
+only in request memory and the active browser dialog.
 
 Pure progress questions must not depend on embedding credentials or published
-guidance. Retain model/planning/retrieval provenance only for stages actually
-used; existing licensing history remains readable. Preserve original evidence
+guidance. Include response provenance only for stages actually
+used; existing licensing question history has no application read endpoint. Preserve original evidence
 and warn when captured progress differs from current saved versions or when its
 Hawaii monitoring date has changed. No provider history is added to the knowledge
 corpus. Future authenticated author identities are a separately designed extension

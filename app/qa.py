@@ -1,4 +1,4 @@
-"""Capture eligibility, retrieve evidence, and save a cited answer without progress writes."""
+"""Capture eligibility, retrieve evidence, and return a temporary cited answer without progress writes."""
 
 import json
 from asyncio import timeout
@@ -16,8 +16,9 @@ from app.embeddings import EmbeddingClient, EmbeddingUnavailable, validate_vecto
 from app.generation import AgentConfigurationError
 from app.knowledge_models import CorpusSnapshot
 from app.qa_agent import QAAgentFactory
-from app.qa_models import AnswerDraft, AskRequest, RankedPassage, SavedAnswer
-from app.repository.qa import ClaimedQuestion, QARepository
+from app.qa_context import QuestionCapture
+from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
+from app.repository.qa import QARepository
 from app.rules.knowledge import JURISDICTION, KnowledgeConflict, require_space
 from app.rules.qa import InvalidAnswer, validate_answer
 
@@ -26,7 +27,7 @@ QAClock = Callable[[], date]
 
 def _prompt(
     request: AskRequest,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     corpus: CorpusSnapshot,
     retrieved: list[RankedPassage],
     as_of: date,
@@ -69,7 +70,7 @@ def _prompt(
 
 async def _retrieval(
     repo: QARepository,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     question: str,
     embeddings: EmbeddingClient,
 ) -> tuple[CorpusSnapshot, list[RankedPassage]]:
@@ -79,8 +80,9 @@ async def _retrieval(
     vectors = await embeddings.embed([question])
     validate_vectors(vectors, 1, capture.space.dimensions)
     corpus = await repo.corpus(capture)
+    capture.corpus = corpus
     retrieved = await repo.retrieve(corpus, question, vectors[0])
-    await repo.record_retrieval(capture.id, retrieved)
+    capture.retrieved = retrieved
     return corpus, retrieved
 
 
@@ -90,11 +92,9 @@ async def ask_question(
     embeddings: EmbeddingClient,
     agent_factory: QAAgentFactory,
     clock: QAClock,
-) -> SavedAnswer:
+) -> QuestionAnswer:
     as_of = clock()
-    capture = await repo.claim(request, as_of)
-    if isinstance(capture, SavedAnswer):
-        return capture
+    capture = await repo.capture(request, as_of)
     return await answer_captured(
         repo, request, capture, embeddings, agent_factory, clock
     )
@@ -103,12 +103,12 @@ async def ask_question(
 async def answer_captured(
     repo: QARepository,
     request: AskRequest,
-    capture: ClaimedQuestion,
+    capture: QuestionCapture,
     embeddings: EmbeddingClient,
     agent_factory: QAAgentFactory,
     clock: QAClock,
-) -> SavedAnswer:
-    """Answer an already claimed licensing request without claiming or replaying it."""
+) -> QuestionAnswer:
+    """Answer a licensing request using its request-local captured evidence."""
     as_of = capture.as_of
     if capture.mismatch or not capture.version_ids:
         explanation = (

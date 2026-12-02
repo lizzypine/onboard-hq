@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.database import configured_test_url
+from tests.e2e.requirement_ui import close_requirement, expand_history
 from tests.test_checklist_edits import edit_body, endpoint
 
 MANAGER = {"X-Demo-Role": "manager"}
@@ -29,7 +30,7 @@ def open_editor(page, server, name="Drug screening"):
     load(page, server)
     expect(page.get_by_role("button", name="Edit", exact=True)).to_have_count(0)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page, name).get_by_role("button", name="Edit", exact=True).click()
+    row(page, name).get_by_role("button").click()
     return editor(page, name)
 
 
@@ -41,6 +42,8 @@ def open_history(page):
     if not history(page).evaluate("e => e.open"):
         page.get_by_role("button", name="All update history", exact=True).click()
     expect(history(page)).to_be_visible()
+    history(page).get_by_label("Requirement", exact=True).select_option("")
+    expand_history(history(page))
 
 
 def read_provider(page, server, provider_id):
@@ -147,6 +150,7 @@ def test_manager_saves_three_fields_and_history_survives_restart(
     group.get_by_label("Expected completion date", exact=True).fill("2026-11-12")
     group.get_by_label("Deadline", exact=True).fill("2026-11-20")
     saved = save_editor(page, group)
+    close_requirement(page)
     expect(row(page).locator(".status-badge")).to_have_class(
         "status-badge status-finished"
     )
@@ -163,11 +167,12 @@ def test_manager_saves_three_fields_and_history_survives_restart(
     expect(row(page)).to_contain_text("2026-11-20")
     assert not history(page).evaluate("e => e.open")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_label("Expected completion date", exact=True).fill("")
     group.get_by_label("Deadline", exact=True).fill("")
     save_editor(page, group)
+    close_requirement(page)
     expect(row(page).get_by_role("cell").nth(2)).to_have_text("Not set")
     expect(row(page).get_by_role("cell").nth(3)).to_have_text("Not set")
     assert len(read_edits(page, app_server, seeded_provider.id)) == 2
@@ -190,6 +195,7 @@ def test_invalid_noop_cancel_role_change_and_row_stripes(
     field.press("Delete")
     assert field.evaluate("e => e.validity.badInput")
     expect(save).to_be_disabled()
+    page.once("dialog", lambda prompt: prompt.accept())
     group.get_by_role("button", name="Cancel", exact=True).click()
     expect(group).to_have_count(0)
     assert (
@@ -198,10 +204,11 @@ def test_invalid_noop_cancel_role_change_and_row_stripes(
         )
         == stripe_classes
     )
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     editor(page).get_by_role(
         "combobox", name="Checklist status", exact=True
     ).select_option("Completed")
+    close_requirement(page, discard=True)
     page.get_by_label("Simulated role", exact=True).select_option("proposer")
     expect(editor(page)).to_have_count(0)
     assert read_edits(page, app_server, seeded_provider.id) == []
@@ -213,8 +220,9 @@ def test_lost_save_response_freezes_identity_across_role_and_provider_switch(
 ):
     other = second_provider(page, app_server)
     group = open_editor(page, app_server)
+    close_requirement(page)
     page.get_by_label("Provider", exact=True).select_option(str(seeded_provider.id))
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         "Completed"
@@ -233,6 +241,7 @@ def test_lost_save_response_freezes_identity_across_role_and_provider_switch(
         group.get_by_role("combobox", name="Checklist status", exact=True)
     ).to_be_disabled()
     page.unroute("**/requirements/*/edits", lose)
+    close_requirement(page)
     if later_progress:
         page.reload()
         expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
@@ -288,6 +297,7 @@ def test_saved_edit_failed_reload_is_honest_and_refresh_recovers(
     expect(row(page)).to_contain_text("Scheduled")
     expect(page.locator("#count-finished")).to_have_text("2")
     page.unroute(pattern, fail)
+    close_requirement(page)
     page.get_by_role("button", name="Refresh data", exact=True).click()
     expect(row(page)).to_contain_text("Completed")
     expect(page.locator("#count-finished")).to_have_text("3")
@@ -327,10 +337,11 @@ def test_deadline_only_save_stales_suggestion_and_updates_monitoring(page, app_s
     page.get_by_role("button", name="Analyze update", exact=True).click()
     expect(page.locator("#pending-suggestions")).to_contain_text("1 pending suggestion")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    row(page).get_by_role("button", name="Edit", exact=True).click()
+    row(page).get_by_role("button").click()
     group = editor(page)
     group.get_by_label("Deadline", exact=True).fill("2026-11-10")
     save_editor(page, group)
+    close_requirement(page)
     expect(row(page).get_by_role("cell").nth(4)).to_have_text("Overdue")
     card = page.get_by_role("article", name="Drug screening", exact=True)
     expect(card.get_by_role("button", name="Approve", exact=True)).to_be_disabled()
@@ -353,6 +364,7 @@ def test_unfamiliar_current_and_proposed_values_are_safe_dropdown_options(
     ).to_have_value(raw)
     group.get_by_label("Deadline", exact=True).fill("2026-11-20")
     save_editor(page, group)
+    close_requirement(page)
     expect(row(page).locator(".status-badge")).to_have_text(raw)
     expect(row(page).locator(".status-badge")).to_have_class(
         "status-badge status-unknown"
@@ -468,11 +480,9 @@ def test_review_saves_verbatim_status_options(
 
 
 @pytest.mark.parametrize("scenario", ["completed", "failure"])
-def test_analysis_preserves_unsaved_manual_editor_including_partial_date(
+def test_history_refresh_preserves_unsaved_manual_editor_including_partial_date(
     page, app_server, scenario
 ):
-    if scenario == "failure":
-        app_server.restart("failure")
     group = open_editor(page, app_server)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         "Incomplete"
@@ -483,10 +493,13 @@ def test_analysis_preserves_unsaved_manual_editor_including_partial_date(
     partial.press("Home")
     partial.press("Delete")
     assert partial.evaluate("e => e.validity.badInput")
-    page.get_by_label("Original update", exact=True).fill("Drug screening completed.")
-    page.get_by_role("button", name="Analyze update", exact=True).click()
-    expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
-    expect(page.locator("#request-status")).not_to_have_text("Analyzing update…")
+    expand_history(history(page))
+    if scenario == "failure":
+        page.route("**/providers/*/updates", lambda route: route.abort())
+    history(page).get_by_role("button", name="Refresh history", exact=True).click()
+    expect(history(page).locator("#history-status")).to_contain_text(
+        "could not refresh" if scenario == "failure" else "up to date"
+    )
     expect(group).to_be_visible()
     expect(
         group.get_by_role("combobox", name="Checklist status", exact=True)
@@ -496,6 +509,8 @@ def test_analysis_preserves_unsaved_manual_editor_including_partial_date(
     expect(
         group.get_by_role("button", name="Save changes", exact=True)
     ).to_be_disabled()
+    if scenario == "failure":
+        page.unroute("**/providers/*/updates")
     partial.fill("2026-11-12")
     save_editor(page, group)
     expect(row(page)).to_contain_text("Incomplete")

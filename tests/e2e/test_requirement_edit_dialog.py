@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import expand_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
     load,
@@ -44,7 +45,9 @@ def test_form_first_hierarchy_and_original_values_replace_redundant_content(
     comment = group.get_by_label("Add a comment (optional)", exact=True)
     expect(comment).to_have_attribute("placeholder", "Add context about this update…")
     expect(group).to_contain_text("included in the update history")
-    section = dialog.get_by_role("region", name="Update history", exact=True)
+    section = dialog.locator("#history-disclosure")
+    expect(section).not_to_have_attribute("open", "")
+    expand_history(dialog)
     expect(
         section.get_by_role("button", name="Refresh history", exact=True)
     ).to_be_visible()
@@ -66,6 +69,7 @@ def test_form_first_hierarchy_and_original_values_replace_redundant_content(
         group.get_by_role("button", name="Save changes", exact=True)
     ).to_be_disabled()
     dialog.get_by_label("Requirement", exact=True).select_option("")
+    expand_history(dialog)
     expect(
         dialog.get_by_role("heading", name="Update history", exact=True)
     ).to_have_count(1)
@@ -216,6 +220,7 @@ def test_comment_only_and_real_changes_keep_save_routing_and_clear_dirty_state(
     ) as saved_edit:
         group.get_by_role("button", name="Save changes", exact=True).click()
     assert saved_edit.value.status == 201
+    expand_history(dialog)
     card = dialog.get_by_role(
         "article", name="Manager checklist edit: Hawaii dental license", exact=True
     )
@@ -437,6 +442,7 @@ def test_recovered_edit_after_refresh_clears_its_already_committed_attached_comm
         "could not be confirmed"
     )
     page.unroute("**/requirements/*/edits", lose_response)
+    expand_history(dialog)
     dialog.get_by_role("button", name="Refresh history", exact=True).click()
     expect(dialog.locator("#history-status")).to_contain_text("History is up to date")
     retry = dialog.get_by_role("button", name="Retry checklist save", exact=True)
@@ -479,6 +485,7 @@ def test_concurrent_changes_retain_unsent_comment_and_show_saved_values(
             ).status
             == 200
         )
+        expand_history(dialog)
         dialog.get_by_role("button", name="Refresh history", exact=True).click()
         expect(dialog.locator("#history-context")).to_contain_text("Archived")
         expect(dialog.locator("#history-edit-status")).to_contain_text(
@@ -513,6 +520,7 @@ def test_concurrent_changes_retain_unsent_comment_and_show_saved_values(
                 group.get_by_role("button", name="Save comment", exact=True)
             ).to_be_disabled()
             page.unroute("**/providers/*/dashboard")
+            expand_history(dialog)
             dialog.get_by_role("button", name="Refresh history", exact=True).click()
         expect(group.get_by_role("combobox", name="Checklist status")).to_have_value(
             "Incomplete"
@@ -557,6 +565,7 @@ def test_saved_feedback_does_not_follow_a_different_requirement(
         item for item in seeded_provider.requirements if item.name == "Drug screening"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+    expand_history(dialog)
     expect(dialog.get_by_role("combobox", name="Checklist status")).to_have_value(
         "Scheduled"
     )
@@ -584,6 +593,7 @@ def test_refresh_updates_status_vocabulary_without_replacing_partial_date_or_com
         data=choice("Awaiting credential check", requirement),
     )
     assert response.status == 201
+    expand_history(dialog)
     dialog.get_by_role("button", name="Refresh history", exact=True).click()
     expect(dialog.locator("#history-status")).to_contain_text("History is up to date")
     select = group.get_by_role("combobox", name="Checklist status")

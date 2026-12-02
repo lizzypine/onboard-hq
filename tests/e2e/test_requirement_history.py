@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from app.database import create_pool
 from app.models import SubmitUpdateRequest
 from app.repository.updates import UpdateRepository
+from tests.e2e.requirement_ui import expand_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
     editor,
@@ -49,9 +50,15 @@ def history_dialog(page):
 
 
 def open_item_history(page, name="Drug screening"):
-    row(page, name).get_by_role("button", name=name, exact=True).click()
     dialog = history_dialog(page)
+    if not dialog.evaluate("node => node.open"):
+        row(page, name).get_by_role("button", name=name, exact=True).click()
+    else:
+        selected = dialog.get_by_label("Requirement", exact=True)
+        if selected.locator("option:checked").inner_text() != name:
+            selected.select_option(label=name)
     expect(dialog).to_be_visible()
+    expand_history(dialog)
     return dialog
 
 
@@ -83,9 +90,11 @@ def test_item_history_shows_saved_before_after_actor_and_empty_filter(
         item for item in seeded_provider.requirements if item.name == "Drug screening"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(drug.id))
+    expand_history(dialog)
     expect(dialog).to_contain_text("No saved activity for this requirement.")
     expect(dialog.get_by_role("article")).to_have_count(0)
     dialog.get_by_label("Requirement", exact=True).select_option("")
+    expand_history(dialog)
     expect(card).to_be_visible()
     dialog.get_by_role("button", name="Close", exact=True).click()
     expect(
@@ -130,6 +139,7 @@ def test_multi_item_review_history_filters_exactly_and_retains_rejected_evidence
     dialog.get_by_label("Requirement", exact=True).select_option(
         str(insurance["requirement_id"])
     )
+    expand_history(dialog)
     rejected = dialog.get_by_role("article", name="Review: Insurance credentialing")
     expect(rejected).to_contain_text("Rejected")
     expect(rejected).to_contain_text("No checklist change was applied.")
@@ -191,13 +201,13 @@ def test_open_close_history_preserves_review_edit_and_update_drafts_and_keyboard
     )
     if scenario == "inferred":
         pending(page).get_by_label("Confirm inferred date").check()
-    row(page).get_by_role("button", name="Edit", exact=True).click()
-    editor(page).get_by_label("Deadline", exact=True).fill("2026-12-05")
     page.get_by_label("Original update", exact=True).fill("Unsubmitted synthetic draft")
     opener = row(page).get_by_role("button", name="Drug screening", exact=True)
     opener.focus()
     page.keyboard.press("Enter")
+    editor(page).get_by_label("Deadline", exact=True).fill("2026-12-05")
     dialog = history_dialog(page)
+    expand_history(dialog)
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("Awaiting manager review")
     expect(dialog.get_by_role("button", name="Approve", exact=True)).to_have_count(0)
@@ -264,6 +274,7 @@ def test_unassigned_updates_remain_in_all_history_without_guessed_item(
     dialog = open_item_history(page)
     expect(dialog).to_contain_text("No saved activity for this requirement.")
     dialog.get_by_label("Requirement", exact=True).select_option("")
+    expand_history(dialog)
     expect(dialog).to_contain_text(message)
     expect(dialog).to_contain_text(
         {

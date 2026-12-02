@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import expand_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
     editor,
@@ -21,6 +22,7 @@ def open_history_editor(page, server):
     load(page, server)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     dialog = open_item_history(page)
+    dialog.get_by_role("combobox", name="Checklist status", exact=True).focus()
     return dialog, dialog.get_by_role("group", name="Edit Drug screening", exact=True)
 
 
@@ -139,6 +141,7 @@ def test_history_edit_visibility_respects_role_archive_and_exact_selection(
         r for r in seeded_provider.requirements if r.name == "Drug screening"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(requirement.id))
+    expand_history(dialog)
     expect(
         dialog.get_by_role("combobox", name="Checklist status", exact=True)
     ).to_be_visible()
@@ -188,6 +191,7 @@ def test_history_shares_partial_draft_until_confirmed_discard(
     selected = dialog.get_by_label("Requirement", exact=True).input_value()
     page.once("dialog", lambda prompt: prompt.dismiss())
     dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+    expand_history(dialog)
     expect(dialog.get_by_label("Requirement", exact=True)).to_have_value(selected)
     page.once("dialog", lambda prompt: prompt.dismiss())
     page.keyboard.press("Escape")
@@ -198,11 +202,7 @@ def test_history_shares_partial_draft_until_confirmed_discard(
     group.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_be_hidden()
     expect(group).to_have_count(0)
-    expect(
-        row(page, "Hawaii dental license").get_by_role(
-            "button", name="Edit", exact=True
-        )
-    ).to_be_enabled()
+    expect(row(page, "Hawaii dental license").get_by_role("button")).to_be_enabled()
     assert read_edits(page, app_server, seeded_provider.id) == []
 
 
@@ -262,10 +262,13 @@ def test_conflict_with_failed_refresh_blocks_stale_editor_until_history_refresh(
     expect(group).to_have_count(0)
     expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_disabled()
     dialog.get_by_label("Requirement", exact=True).select_option("")
-    expect(dialog.get_by_role("group")).to_have_count(0)
+    expand_history(dialog)
+    expect(
+        dialog.get_by_role("group", name="Edit Drug screening", exact=True)
+    ).to_have_count(0)
     page.keyboard.press("Escape")
     expect(editor(page)).to_have_count(0)
-    expect(row(page).get_by_role("button", name="Edit", exact=True)).to_be_disabled()
+    expect(row(page).get_by_role("button")).to_be_enabled()
     page.unroute(pattern)
     dialog = open_item_history(page)
     dialog.get_by_role("button", name="Refresh history", exact=True).click()
@@ -304,6 +307,7 @@ def test_uncertain_save_names_requirement_to_recover_from_other_history_filter(
             r for r in seeded_provider.requirements if r.name == "Hawaii dental license"
         )
         dialog.get_by_label("Requirement", exact=True).select_option(str(other.id))
+        expand_history(dialog)
     expect(dialog.locator("#history-edit-status")).to_contain_text(
         "Select Drug screening to recover"
     )
@@ -315,6 +319,7 @@ def test_uncertain_save_names_requirement_to_recover_from_other_history_filter(
         r for r in seeded_provider.requirements if r.name == "Drug screening"
     )
     dialog.get_by_label("Requirement", exact=True).select_option(str(requirement.id))
+    expand_history(dialog)
     dialog.get_by_role("button", name="Retry checklist save", exact=True).click()
     expect(
         dialog.get_by_role("button", name="Retry checklist save", exact=True)
