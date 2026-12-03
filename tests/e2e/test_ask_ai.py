@@ -1,5 +1,6 @@
 """Ask AI stays scoped, read-only and usable with temporary cited answers."""
 
+import json
 from html import escape
 from urllib.parse import urlsplit
 
@@ -33,6 +34,14 @@ def open_ask(page, server):
     dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
     expect(dialog).to_be_visible()
     return dialog
+
+
+def answer_payload(response):
+    if "application/x-ndjson" not in response.headers.get("content-type", ""):
+        return response.json()
+    events = [json.loads(line) for line in response.text().splitlines()]
+    assert events[-1]["type"] == "complete"
+    return events[-1]["answer"]
 
 
 def send(dialog, question):

@@ -96,10 +96,10 @@ function renderCitation(parent, citation, number, options) {
 
 export function renderAnswer(parent, answer, options) {
   parent.replaceChildren();
-  const generated = (answer.generation_model || answer.evidence_scope) && answer.outcome !== "service_unavailable";
+  const generated = answer.outcome !== "service_unavailable";
   if (generated) {
     const labels = element(parent, "div", "", "ask-answer-labels");
-    if (generated) element(labels, "p", "AI-generated answer", "knowledge-badge");
+    element(labels, "p", "AI-generated answer", "knowledge-badge");
   }
   if (answer.progress_outdated) {
     const warning = element(parent, "div", "", "knowledge-warning");
@@ -121,13 +121,13 @@ export function renderAnswer(parent, answer, options) {
     element(warning, "strong", "Limited saved history");
     element(warning, "p", "The full checklist was captured, but only a bounded selection of saved history was supplied. Older or omitted events may provide more context.");
   }
-  element(parent, "h3", outcomes[answer.outcome], "answer-outcome " + answer.outcome);
+  element(parent, "h3", options.pending ? "Answer in progress" : outcomes[answer.outcome], "answer-outcome " + answer.outcome);
   element(parent, "p", answer.question, "knowledge-answer-question");
-  if (answer.progress_captured_at) {
-    const label = ["onboarding", "mixed"].includes(answer.evidence_scope) ? "Onboarding snapshot captured " : "Question captured ";
-    element(parent, "p", label + timestamp(answer.progress_captured_at), "knowledge-muted");
-  } else if (answer.created_at) {
-    element(parent, "p", "Question answered " + timestamp(answer.created_at), "knowledge-muted");
+  if (answer.progress_captured_at && ["onboarding", "mixed"].includes(answer.evidence_scope)) {
+    element(parent, "p", "Onboarding records as of " + timestamp(answer.progress_captured_at), "knowledge-muted");
+  }
+  if (!options.pending && answer.completed_at) {
+    element(parent, "p", "Answered " + timestamp(answer.completed_at), "knowledge-muted");
   }
   if (answer.requirement_name) element(parent, "p", answer.requirement_name, "knowledge-muted");
   for (const value of [answer.explanation, answer.conflict_explanation, answer.failure_message]) {

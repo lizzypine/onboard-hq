@@ -750,6 +750,17 @@ captured evidence. A final read checks current progress fingerprints, Hawaii dat
 and source eligibility so changes during generation produce freshness warnings.
 Reviewed source originals and versions remain stored, allowing View retained source.
 
+The [Ask AI delivery design](superpowers/specs/2026-12-02-ask-ai-delivery-design.md)
+adds opt-in `Accept: application/x-ndjson` responses to the same POST. Checked
+sections and the final freshness-checked answer remain request-local, with bounded
+backpressure and cancellation on disconnect. A complete licensing draft is one policy section with strict exact-span and
+outcome validation; supported outcomes can also contain later exceptions, so
+policy prefixes are withheld until generation completes. Qualifications and
+conflicting positions stay together before the final freshness check. A failed or interrupted stream clears the
+browser's unfinished answer. JSON callers retain the existing response contract.
+Streaming creates no question, event, capture or citation records and adds no
+schema changes. New diagnostics contain only stage/error categories.
+
 The following legacy tables, their immutability constraints, and existing records
 remain implemented in `db/schema.sql`; the new request path never populates them.
 The unified progress tables below have the same legacy status. There is no schema
@@ -838,6 +849,10 @@ suppressing supported progress. Temporary captures include proposed start/archiv
 state and question time; checklist rows include exact requirement membership,
 status, dates, deadline, version, and captured custom vocabulary identity.
 Monitoring is computed using the captured Hawaii date and rules version.
+For streamed onboarding or mixed answers, a constructed, cited checklist overview
+can precede evidence selection. It is labeled as an answer in progress; the final
+response rechecks freshness and supplies the remaining checked content. This
+changes delivery timing only, not the schema, authority of evidence, or retention.
 
 Each supplied history row retains exact source update/suggestion/review/edit IDs,
 the review state at capture, its actual event timestamp, and supplied excerpt

@@ -2,14 +2,21 @@
 
 import math
 import os
-from typing import Protocol
+from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
 import httpx
 
 
 class EmbeddingUnavailable(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str,
+        *,
+        category: Literal["connection", "timeout", "unavailable"] = "unavailable",
+    ) -> None:
+        super().__init__(message)
+        self.category = category
 
 
 class EmbeddingClient(Protocol):
@@ -98,6 +105,14 @@ class GatewayEmbeddings:
                     part = [item["embedding"] for item in data]
                     validate_vectors(part, len(batch), self.dimensions)
                     vectors.extend(part)
+        except httpx.TimeoutException:
+            raise EmbeddingUnavailable(
+                "Embedding service unavailable.", category="timeout"
+            ) from None
+        except httpx.NetworkError:
+            raise EmbeddingUnavailable(
+                "Embedding service unavailable.", category="connection"
+            ) from None
         except (
             httpx.HTTPError,
             httpx.InvalidURL,

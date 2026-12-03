@@ -7,6 +7,7 @@ export function setupAskWaiting({region, status}) {
   const elapsed = status.parentElement.querySelector(".ask-elapsed");
   let active = null;
   let timer = null;
+  let hasAnswer = false;
 
   function stop() {
     if (!active) return;
@@ -23,6 +24,7 @@ export function setupAskWaiting({region, status}) {
   function start(context) {
     stop();
     active = context;
+    hasAnswer = false;
     const started = performance.now();
     region.setAttribute("aria-busy", "true");
     spinner.hidden = false;
@@ -33,11 +35,15 @@ export function setupAskWaiting({region, status}) {
       if (!seconds) return;
       elapsed.hidden = false;
       elapsed.textContent = seconds + (seconds === 1 ? " second elapsed" : " seconds elapsed");
-      if (seconds >= longerWaitSeconds && status.textContent !== "Still working on your answer…") {
+      if (!hasAnswer && seconds >= longerWaitSeconds && status.textContent !== "Still working on your answer…") {
         status.textContent = "Still working on your answer…";
       }
     }, 1000);
   }
 
-  return {start, stop};
+  return {start, stop, showingAnswer() {
+    if (!active) return;
+    hasAnswer = true;
+    status.textContent = "Completing your answer…";
+  }};
 }

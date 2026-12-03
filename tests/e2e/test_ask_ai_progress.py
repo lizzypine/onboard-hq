@@ -5,7 +5,7 @@ from uuid import uuid4
 import psycopg
 from playwright.sync_api import expect
 
-from tests.e2e.test_ask_ai import load_dashboard, open_ask, send
+from tests.e2e.test_ask_ai import answer_payload, load_dashboard, open_ask, send
 from tests.e2e.test_provider_creation import fill_form, open_form, save_form
 
 PROGRESS_QUESTION = "Where are we with this person's onboarding?"
@@ -124,7 +124,7 @@ def test_onboarding_answer_shows_citations_and_new_ask_reads_current_progress(
     dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
     with page.expect_response("**/qa/ask") as answered:
         send(dialog, PROGRESS_QUESTION)
-    saved = answered.value.json()
+    saved = answer_payload(answered.value)
     assert saved["evidence_scope"] == "onboarding"
     assert saved["progress_captured_at"]
     assert not saved["progress_outdated"]
@@ -133,7 +133,7 @@ def test_onboarding_answer_shows_citations_and_new_ask_reads_current_progress(
         "2 of 5 requirements finished; 3 remaining; 0 overdue; 0 need review."
     )
     expect(
-        dialog.get_by_text("Onboarding snapshot captured", exact=False)
+        dialog.get_by_text("Onboarding records as of", exact=False)
     ).to_be_visible()
     citations = [
         citation
@@ -206,7 +206,7 @@ def test_reported_handoff_shows_exact_saved_provenance(
     dialog = open_ask(page, app_server)
     with page.expect_response("**/qa/ask") as answered:
         send(dialog, "Is anyone holding up onboarding?")
-    saved = answered.value.json()
+    saved = answer_payload(answered.value)
     citation = next(
         citation
         for claim in saved["claims"]
@@ -236,7 +236,7 @@ def test_mixed_answer_distinguishes_unavailable_licensing_guidance(page, app_ser
     dialog = open_ask(page, app_server)
     with page.expect_response("**/qa/ask") as answered:
         send(dialog, "What is outstanding and what are the licensing steps?")
-    saved = answered.value.json()
+    saved = answer_payload(answered.value)
     assert saved["evidence_scope"] == "mixed"
     assert saved["guidance_unavailable"]
     expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
@@ -282,7 +282,7 @@ def test_bounded_history_notice_does_not_mark_current_progress_old(
     dialog = open_ask(page, app_server)
     with page.expect_response("**/qa/ask") as answered:
         send(dialog, PROGRESS_QUESTION)
-    saved = answered.value.json()
+    saved = answer_payload(answered.value)
     assert saved["history_truncated"]
     assert not saved["progress_outdated"]
     expect(dialog.get_by_text("Limited saved history", exact=True)).to_be_visible()
@@ -311,7 +311,7 @@ def test_lost_progress_response_requires_explicit_new_ask_with_current_snapshot(
     def lose_response(route):
         response = route.fetch()
         assert response.ok
-        posted.append(response.json())
+        posted.append(answer_payload(response))
         route.abort()
 
     dialog = open_ask(page, app_server)
