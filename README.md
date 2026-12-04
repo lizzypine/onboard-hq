@@ -40,6 +40,20 @@ uv run mypy
 uv run pytest
 ```
 
+## API documentation by environment
+
+The Docker image defaults to `APP_ENV=production`, which disables `/docs`,
+`/redoc`, `/openapi.json`, and the Swagger OAuth redirect helper. Only
+`APP_ENV=development` enables API documentation; an unset value defaults to
+`development` for local commands. Values are trimmed and case-insensitive.
+Other values, including blank or unrecognized values, keep documentation off.
+
+For production outside Docker, set `APP_ENV=production` before starting the app.
+For a development container, explicitly override it with
+`--env APP_ENV=development`. The example `.env` leaves this optional setting
+commented so copying it does not override the Docker production default.
+Rebuild and recreate an existing container to use the new image default.
+
 ## Database and test setup
 
 Install Node.js 22 and run `npm ci` for the pinned `npx dbmate` command.
