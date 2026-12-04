@@ -32,6 +32,14 @@ from tests.local_postgres import stop_local_database
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".superpowers/browsers"))
 
 
+@pytest.fixture(autouse=True)
+def local_demo_configuration(monkeypatch):
+    """Existing workflow tests explicitly use the documented local opt-out."""
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEMO_AUTH_DISABLED", "true")
+    monkeypatch.setenv("DEMO_PASSWORD", "synthetic-api-docs-password")
+
+
 @pytest.fixture(scope="session", autouse=True)
 def local_database_lifecycle():
     try:
