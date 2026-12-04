@@ -23,6 +23,7 @@ from app.database import (
     create_pool,
     database_url,
 )
+from app.demo_auth import DemoBasicAuthMiddleware
 from app.dependencies import get_pool
 from app.embeddings import EmbeddingUnavailable
 from app.knowledge_routes import router as knowledge_router
@@ -92,6 +93,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 router = APIRouter()
 ResourcePath = Annotated[int, ApiPath(gt=0)]
+
+
+@router.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+async def health() -> dict[str, str]:
+    """Expose only process liveness, without database or configuration details."""
+    return {"status": "ok"}
 
 
 def get_repository(
@@ -294,6 +301,7 @@ def create_app() -> FastAPI:
         redoc_url="/redoc" if documentation else None,
         openapi_url="/openapi.json" if documentation else None,
     )
+    application.add_middleware(DemoBasicAuthMiddleware)
     application.include_router(router)
     application.include_router(knowledge_router)
     application.include_router(qa_router)

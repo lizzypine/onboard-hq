@@ -17,6 +17,7 @@ def test_api_documentation_is_unavailable_outside_development(
 ):
     monkeypatch.setenv("APP_ENV", environment)
     client = TestClient(create_app())
+    client.auth = ("demo", "synthetic-api-docs-password")
     assert client.get(path).status_code == 404
 
 
@@ -37,6 +38,7 @@ def test_production_keeps_dashboard_static_files_and_application_routes(monkeypa
     monkeypatch.setenv("APP_ENV", "production")
     application = create_app()
     client = TestClient(application)
+    client.auth = ("demo", "synthetic-api-docs-password")
     assert client.get("/").status_code == 200
     assert client.get("/static/favicon.svg").status_code == 200
     paths = application.openapi()["paths"]

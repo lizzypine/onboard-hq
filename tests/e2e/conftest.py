@@ -25,6 +25,7 @@ class AppServer:
         *,
         as_of: date = date(2026, 11, 11),
         source_root: Path = ROOT,
+        demo_password: str | None = None,
     ):
         require_disposable_database(database_url, None)
         with socket.socket() as probe:
@@ -38,6 +39,7 @@ class AppServer:
         self.log_path = log_path
         self.process = None
         self.log_handle = None
+        self.demo_password = demo_password
 
     def start(self):
         require_disposable_database(self.database_url, None)
@@ -62,6 +64,9 @@ class AppServer:
                 "PYTHONUNBUFFERED": "1",
                 "DISABLE_EMBEDDING_REQUESTS": "1",
                 "DISABLE_SOURCE_FETCH": "1",
+                "APP_ENV": "production" if self.demo_password else "development",
+                "DEMO_AUTH_DISABLED": "false" if self.demo_password else "true",
+                "DEMO_PASSWORD": self.demo_password or "",
             },
             stdout=self.log_handle,
             stderr=subprocess.STDOUT,
@@ -71,7 +76,8 @@ class AppServer:
             if self.process.poll() is not None:
                 raise RuntimeError(f"Test server exited; inspect {self.log_path}")
             try:
-                with urlopen(self.url, timeout=0.3) as response:
+                path = "/healthz" if self.demo_password else ""
+                with urlopen(self.url + path, timeout=0.3) as response:
                     if response.status == 200:
                         return
             except (URLError, TimeoutError):

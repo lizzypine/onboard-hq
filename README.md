@@ -29,7 +29,8 @@ Changing `.env` does not change the environment of an existing Docker container.
 Recreate the local container with `--env-file .env` after changing the gateway URL;
 a restart alone retains the old URL. Keep credentials in `.env`.
 
-The HTML shell loads without configuration. Provider data requires a migrated
+The HTML shell requires the demo credentials or the explicit local authentication
+opt-out described below. Provider data requires a migrated
 database with configured type templates (the explicit development seed supplies
 the synthetic Dentist templates); analysis also requires the model settings. Automated tests use
 `TestModel` and block real model requests, including the browser test server:
@@ -39,6 +40,38 @@ uv run ruff check
 uv run mypy
 uv run pytest
 ```
+
+## Classroom demo authentication
+
+The application requires HTTP Basic authentication by default. Set
+`DEMO_PASSWORD` in the Cloud Run service's runtime environment and use the shared
+username `demo` in the browser's native prompt. Keep `APP_ENV=production` (the
+Docker default). Use the HTTPS service URL. Never put credentials in a URL,
+frontend code, Docker build arguments, or committed configuration; inject them at
+runtime. No login page or user accounts are involved.
+
+The gate covers the dashboard, static files, all APIs, and both extraction and
+Ask AI requests. Missing, malformed, or incorrect credentials receive HTTP 401
+with a Basic challenge. If the password is missing, empty, or whitespace-only,
+protected requests receive a generic HTTP 503 and remain inaccessible. Passwords
+are compared exactly, including significant surrounding whitespace.
+
+For local development only, explicitly set `DEMO_AUTH_DISABLED=true` with
+`APP_ENV=development` in the ignored `.env` (or shell environment). An unset
+`APP_ENV` also uses the local development default. Only the normalized value
+`true` disables authentication, and this opt-out is ignored outside development.
+Leave the example opt-out commented when configuring production.
+
+TCP health probes continue to work. For an HTTP probe, use GET `/healthz` rather
+than `/`: GET/HEAD `/healthz` is public and returns only `{"status":"ok"}`.
+It checks process liveness, not database, model, or credential readiness. Other
+paths and methods still require authentication. This follows Cloud Run's
+[HTTP health check requirements](https://docs.cloud.google.com/run/docs/configuring/healthchecks).
+
+Rebuild and redeploy the image after merging. Apply `DEMO_PASSWORD` as a runtime
+environment variable to the new Cloud Run revision. Restart/recreate the local
+server or container after changing authentication settings. The simulated
+Manager/Non-manager role switch remains independent of this shared demo gate.
 
 ## API documentation by environment
 
