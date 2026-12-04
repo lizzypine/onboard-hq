@@ -26,7 +26,7 @@ The project proposal is `docs/proposal.md`; keep that file unchanged. Record sub
 
 ## Layout
 
-- `app/main.py`: routes, dependency/lifecycle wiring, and HTTP error mapping. No business rules.
+- `app/main.py`: routes, dependency/lifecycle wiring, and HTTP error mapping. No business rules. API documentation routes are enabled only for normalized `APP_ENV=development` (the local default); Docker defaults to `APP_ENV=production`. Other values disable Swagger, ReDoc, OpenAPI JSON, and the Swagger OAuth redirect as specified in `docs/superpowers/specs/2026-12-03-production-api-docs-design.md`.
 - `app/page.py`: page markup; `app/static/onboarding.js`: coherent provider selection/loading, creation recovery, pending suggestion content beneath matching checklist rows, history snapshot wiring, accepted-role Manager tint/badge, and saved-review orchestration.
 - `app/static/providers.js`: Manager creation/catalog requests, frozen save recovery, coherent selection callbacks, and duplicate-name labels. No analysis or review calls.
 - `app/static/provider-lifecycle.js`: inline Manager Archive/Restore controls, native archive confirmation, explicit desired-state requests, and read-only reconciliation of unconfirmed responses. No automatic write retries.

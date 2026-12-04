@@ -1,5 +1,6 @@
 """Routes and the synthetic provider onboarding page."""
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -283,7 +284,16 @@ async def embedding_error(_request: Request, error: Exception) -> JSONResponse:
 
 
 def create_app() -> FastAPI:
-    application = FastAPI(title="Onboard HQ", lifespan=lifespan)
+    documentation = (
+        os.environ.get("APP_ENV", "development").strip().casefold() == "development"
+    )
+    application = FastAPI(
+        title="Onboard HQ",
+        lifespan=lifespan,
+        docs_url="/docs" if documentation else None,
+        redoc_url="/redoc" if documentation else None,
+        openapi_url="/openapi.json" if documentation else None,
+    )
     application.include_router(router)
     application.include_router(knowledge_router)
     application.include_router(qa_router)
