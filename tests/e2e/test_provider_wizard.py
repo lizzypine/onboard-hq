@@ -205,6 +205,7 @@ def test_lost_creation_response_survives_reload_without_duplicate_provider(
     page.unroute("**/providers", lose_response)
     page.reload()
     expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
+    page.get_by_label("Simulated role", exact=True).select_option("proposer")
     assert len(page.request.get(app_server.url + "/providers").json()) == 2
     expect(page.get_by_role("button", name="Add provider", exact=True)).to_have_count(0)
     page.get_by_label("Simulated role", exact=True).select_option("manager")

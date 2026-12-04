@@ -63,6 +63,7 @@ def test_manager_visibility_and_archive_cancel_leave_provider_unchanged(
 ):
     page.goto(app_server.url)
     expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
+    page.get_by_label("Simulated role", exact=True).select_option("proposer")
     expect(
         page.get_by_role("button", name="Archive provider", exact=True)
     ).to_have_count(0)

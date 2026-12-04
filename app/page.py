@@ -111,7 +111,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/history.css?v=8">
   <script src="/static/onboarding.js?v=18" type="module"></script>
 </head>
-<body data-demo-role="proposer">
+<body data-demo-role="manager">
 <main>
   <h1>Onboard HQ</h1>
   <p>Provider onboarding dashboard</p>
@@ -120,7 +120,7 @@ PAGE = """<!doctype html>
   <section aria-labelledby="role-heading">
     <h2 id="role-heading">Demo role</h2>
     <label for="demo-role">Simulated role</label>
-    <select id="demo-role"><option value="proposer">Non-manager</option><option value="manager">Manager</option></select><span id="manager-mode" class="manager-mode" hidden>Manager mode</span>
+    <select id="demo-role"><option value="proposer">Non-manager</option><option value="manager" selected>Manager</option></select><span id="manager-mode" class="manager-mode">Manager mode</span>
     <p class="notice">Anyone can propose an update. Manager mode can add providers, edit checklist
       statuses and dates, archive or restore providers, and approve, correct, or reject suggestions. This switch simulates a role; it does not verify identity.</p>
   </section>
