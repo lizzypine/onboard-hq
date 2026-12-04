@@ -147,3 +147,38 @@ def test_active_answer_renders_freshness_warning_beside_captured_quote(
             "Saved status: Scheduled"
         )
     expect(dialog.get_by_text(warning, exact=True)).to_be_visible()
+
+
+def test_fresh_load_defaults_to_manager_and_nonmanager_remains_available(
+    page, app_server
+):
+    page.goto(app_server.url)
+    role = page.get_by_label("Simulated role", exact=True)
+    expect(role).to_be_enabled()
+    expect(role).to_have_value("manager")
+    expect(page.locator("body")).to_have_attribute("data-demo-role", "manager")
+    expect(page.get_by_text("Manager mode", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Add provider", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("button", name="Archive provider", exact=True)
+    ).to_be_visible()
+    expect(page.locator("#licensing-guidance")).not_to_have_attribute("open", "")
+
+    role.select_option("proposer")
+    expect(role).to_have_value("proposer")
+    expect(page.get_by_text("Manager mode", exact=True)).to_be_hidden()
+    expect(page.get_by_role("button", name="Add provider", exact=True)).to_have_count(0)
+    expect(
+        page.get_by_role("button", name="Archive provider", exact=True)
+    ).to_be_hidden()
+    row(page).get_by_role("button", name="Drug screening", exact=True).click()
+    dialog = page.locator("#history-dialog")
+    expect(
+        dialog.get_by_role("combobox", name="Checklist status", exact=True)
+    ).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    page.reload()
+    expect(role).to_be_enabled()
+    expect(role).to_have_value("manager")
+    expect(page.get_by_text("Manager mode", exact=True)).to_be_visible()

@@ -13,9 +13,11 @@ from tests.test_checklist_edits import edit_body, endpoint
 MANAGER = {"X-Demo-Role": "manager"}
 
 
-def load(page, server):
+def load(page, server, *, role="proposer"):
+    """Load the checklist under an explicitly chosen simulated role."""
     page.goto(server.url)
     expect(page.get_by_label("Simulated role", exact=True)).to_be_enabled()
+    page.get_by_label("Simulated role", exact=True).select_option(role)
 
 
 def row(page, name="Drug screening"):

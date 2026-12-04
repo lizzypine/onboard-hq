@@ -241,12 +241,15 @@ rubric. Live model quality has not been measured.
 
 ## What this feature does
 
+Fresh loads and reloads open in simulated **Manager** mode. Use **Simulated role**
+to switch to **Non-manager** when needed; the switch does not authenticate a person.
+
 Select the fictional provider and enter a synthetic update in Non-manager or Manager
 mode. The model extracts proposed changes and supporting text. The original update,
 provider context, suggestions, and warnings are saved. Unknown requirements appear
 as warnings, and empty extraction is retained as insufficient information.
 
-Switch the **Simulated role** to **Manager** to approve, approve with corrections,
+In **Manager** mode, approve, approve with corrections,
 or reject each suggestion independently. Only approved changes update the checklist.
 Original proposals remain visible alongside the decision and its applied values.
 This role switch demonstrates permissions and does not authenticate a person.

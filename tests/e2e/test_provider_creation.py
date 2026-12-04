@@ -20,6 +20,7 @@ def open_form(page, app_server, update_text=None):
     page.goto(app_server.url)
     role = page.get_by_label("Simulated role", exact=True)
     expect(role).to_be_enabled()
+    role.select_option("proposer")
     if update_text is not None:
         page.get_by_label("Original update", exact=True).fill(update_text)
     expect(page.get_by_role("button", name="Add provider", exact=True)).to_have_count(0)

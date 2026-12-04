@@ -16,6 +16,8 @@ from tests.fixtures.current_database import run_async
 
 def propose(page, app_server, text="Drug screening completed."):
     page.goto(app_server.url)
+    expect(page.get_by_label("Simulated role")).to_be_enabled()
+    page.get_by_label("Simulated role").select_option("proposer")
     expect(page.get_by_label("Simulated role")).to_have_value("proposer")
     page.get_by_label("Original update").fill(text)
     page.get_by_role("button", name="Analyze update", exact=True).click()

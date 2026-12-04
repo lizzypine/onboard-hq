@@ -17,6 +17,9 @@ from tests.e2e.knowledge_data import (
 
 def manager_section(page, server):
     page.goto(server.url)
+    role = page.get_by_label("Simulated role", exact=True)
+    expect(role).to_be_enabled()
+    role.select_option("proposer")
     section = page.get_by_role("region", name="Manage licensing guidance")
     expect(section).to_be_hidden()
     page.get_by_label("Simulated role").select_option("manager")
