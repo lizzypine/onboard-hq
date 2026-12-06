@@ -73,6 +73,20 @@ environment variable to the new Cloud Run revision. Restart/recreate the local
 server or container after changing authentication settings. The simulated
 Manager/Non-manager role switch remains independent of this shared demo gate.
 
+## Diagnosing Ask AI failures
+
+Server warnings retain the stage/category and add `error`, `cause`, `http_status`,
+`sqlstate`, and an allowlisted `reason`. For retrieval, HTTP 401/403 points to
+upstream authentication/permissions, 404 to the embeddings route, and 429 to a
+rate/quota limit. `KnowledgeConflict` indicates the configured embedding identity
+requires investigation; `DatabaseUnavailable` with a SQLSTATE identifies a
+PostgreSQL failure. `gateway_configuration`, `embedding_configuration`, and
+`embedding_disabled` distinguish configuration failures without disclosing values.
+
+The diagnostic includes no question, evidence, credentials, URL, upstream message,
+or traceback. The browser still receives the generic unavailable message. After
+merging, rebuild/redeploy before reproducing a failure to get these fields.
+
 ## API documentation by environment
 
 The Docker image defaults to `APP_ENV=production`, which disables `/docs`,
