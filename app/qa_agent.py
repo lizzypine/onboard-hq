@@ -23,7 +23,9 @@ application status or future policy, and never take actions or change progress.
 Use supported only for concise claims directly supported by evidence. Each claim must cite
 its supporting passage ID and an exact verbatim quote, with zero-based Unicode character
 offsets relative to the passage text (start inclusive, end exclusive). Do not return URLs or
-source metadata in citations. Use more_information_needed and specify missing facts when
+source metadata in citations. The server independently measures a unique verbatim quote;
+if a quote occurs repeatedly, valid offsets must identify the intended occurrence.
+Use more_information_needed and specify missing facts when
 personal details are needed for a documentation answer. Use conflicting_guidance and
 describe the discrepancy when both positions have evidence. Use cannot_answer with an
 explanation and no claims if evidence is absent, irrelevant, or the question requests a write,

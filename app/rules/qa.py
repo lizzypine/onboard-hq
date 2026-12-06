@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterable
 
-from app.qa_models import AnswerDraft, RankedPassage
+from app.qa_models import AnswerDraft, CitationRef, RankedPassage
 from app.rules.knowledge import (
     CONTROLLED_SUBSTANCE_TOPICS,
     DENTAL_TOPICS,
@@ -65,6 +65,48 @@ class QuestionScopeError(ValueError):
 
 class InvalidAnswer(ValueError):
     """A generated answer could not be supported by its supplied citations."""
+
+
+def _resolve_citation(citation: CitationRef, passages: dict[int, str]) -> CitationRef:
+    text = passages.get(citation.chunk_id)
+    if text is None or not citation.quote.strip():
+        raise InvalidAnswer("A citation requires an exact selected passage quote.")
+    if (
+        0 <= citation.start < citation.end <= len(text)
+        and text[citation.start : citation.end] == citation.quote
+    ):
+        return citation.model_copy()
+    start = text.find(citation.quote)
+    if start < 0 or text.find(citation.quote, start + 1) >= 0:
+        raise InvalidAnswer("A citation quote is absent or its position is ambiguous.")
+    return citation.model_copy(
+        update={"start": start, "end": start + len(citation.quote)}
+    )
+
+
+def resolve_licensing_citations(
+    draft: AnswerDraft, retrieved: list[RankedPassage]
+) -> AnswerDraft:
+    """Measure exact unique quotes, then enforce the existing strict answer rules."""
+    passages = {
+        passage.chunk.id: passage.chunk.text
+        for passage in retrieved
+        if passage.context_order is not None
+    }
+    claims = [
+        claim.model_copy(
+            update={
+                "citations": [
+                    _resolve_citation(citation, passages)
+                    for citation in claim.citations
+                ]
+            }
+        )
+        for claim in draft.claims
+    ]
+    resolved = draft.model_copy(update={"claims": claims})
+    validate_answer(resolved, retrieved)
+    return resolved
 
 
 def mismatched_type(question: str, selected: str, types: Iterable[str]) -> str | None:

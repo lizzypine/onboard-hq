@@ -51,7 +51,8 @@ History is bounded: omitted events do not establish that an event never occurred
 
 For mixed questions only, licensing selects an outcome and exact supplied policy
 citations (chunk_id, quote, start, end). Do not return claims or narrative policy
-text. Python quotes the approved source and constructs qualifications. For missing
+text. Python independently measures unique verbatim policy quotes; valid offsets
+must disambiguate a repeated quote. Python quotes the approved source and constructs qualifications. For missing
 facts use only these codes: initial_licensure_date, completed_courses, filing_date,
 applicable_period, provider_details. For conflicting_guidance cite each position.
 Preserve exceptions and effective periods by selecting self-contained quoted spans.

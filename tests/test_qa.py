@@ -221,24 +221,34 @@ def test_personal_remaining_ce_requests_concrete_facts(client, seeded_provider):
 
 
 @pytest.mark.parametrize(
-    "change",
+    "change,recoverable",
     [
-        {"chunk_id": 999999},
-        {"quote": "Fake license."},
-        {"start": 1},
-        {"end": 9999},
-        {"start": -1},
-        None,
+        ({"chunk_id": 999999}, False),
+        ({"quote": "Fake license."}, False),
+        ({"start": 1}, True),
+        ({"end": 9999}, True),
+        ({"start": -1}, False),
+        (None, False),
     ],
 )
-def test_invalid_supported_output_is_terminal_service_failure(
-    client, seeded_provider, change
+def test_licensing_output_requires_resolvable_exact_evidence(
+    client, seeded_provider, change, recoverable
 ):
     version = publish_text(client)
     ref = evidence(version["chunks"][0]["id"])
     output = supported(ref | change) if change is not None else supported()
     install_model(TestModel(custom_output_args=output))
-    assert_unavailable(ask(client, ask_body(seeded_provider)))
+    answer = ask(client, ask_body(seeded_provider))
+    if recoverable:
+        assert answer["outcome"] == "supported"
+        citation = answer["claims"][0]["citations"][0]
+        assert (citation["char_start"], citation["char_end"], citation["quote"]) == (
+            0,
+            17,
+            QUOTE,
+        )
+    else:
+        assert_unavailable(answer)
 
 
 def test_exact_citation_response_and_retained_source_survive_withdrawal(
