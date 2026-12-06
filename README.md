@@ -73,6 +73,18 @@ environment variable to the new Cloud Run revision. Restart/recreate the local
 server or container after changing authentication settings. The simulated
 Manager/Non-manager role switch remains independent of this shared demo gate.
 
+## Licensing citations
+
+Ask AI verifies licensing quotes against the exact passages selected for the
+question. If the model quotes a passage exactly but miscounts its character
+positions, the server measures the positions when that quote occurs only once in
+the referenced passage. A valid position can identify a specific repeated quote.
+Unknown passages, absent or ambiguous quotes, and duplicate citations within one
+claim remain rejected. Quotes are never trimmed, normalized, or fuzzy-matched.
+The same checks apply to streamed licensing answers and the licensing part of
+mixed answers; progress/handoff evidence rules remain unchanged. See the
+[scoped design](docs/superpowers/specs/2026-12-06-licensing-citation-offsets-design.md).
+
 ## Diagnosing Ask AI failures
 
 Server warnings retain the stage/category and add `error`, `cause`, `http_status`,

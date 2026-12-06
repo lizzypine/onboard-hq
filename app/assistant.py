@@ -37,7 +37,7 @@ from app.repository.qa import QARepository
 from app.rules.assistant import build_progress_claims
 from app.rules.knowledge import KnowledgeConflict
 from app.rules.monitoring import monitor_provider
-from app.rules.qa import InvalidAnswer, validate_answer
+from app.rules.qa import InvalidAnswer, resolve_licensing_citations
 
 STAGE_ERRORS = (
     AgentConfigurationError,
@@ -154,8 +154,7 @@ def _policy_answer(
         if selection.outcome == "conflicting_guidance"
         else None,
     )
-    validate_answer(answer, retrieved)
-    return answer
+    return resolve_licensing_citations(answer, retrieved)
 
 
 async def _progress_answer(
