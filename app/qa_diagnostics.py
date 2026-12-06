@@ -22,6 +22,45 @@ EMBEDDING_REASONS = {
     "Invalid embedding batch from embedding service.": "embedding_shape",
     "Published guidance has no index evidence.": "empty_index",
 }
+ANSWER_REASONS = {
+    "A citation requires an exact selected passage quote.": "citation_selection",
+    "A citation quote is absent or its position is ambiguous.": "citation_quote",
+    "Licensing claims require reviewed licensing passages.": "licensing_evidence",
+    "A supported answer needs at least one cited claim.": "supported_without_claims",
+    "An abstention cannot contain affirmative claims.": "abstention_with_claims",
+    "Affirmative guidance belongs in cited claims.": "uncited_explanation",
+    "Missing facts must accompany a request for information.": "missing_facts_outcome",
+    "Conflicting guidance needs an explanation.": "conflict_explanation_outcome",
+    "Citation must quote a distinct exact span of a supplied passage.": "citation_span",
+    "Conflicting guidance needs evidence for each position.": "conflict_evidence",
+    "The action must reference captured unfinished work.": "action_requirement",
+    "The saved report does not belong to this requirement.": "action_report_scope",
+    "Rejected or failed reports cannot establish next actions.": "action_report_state",
+    "An action requires an exact supplied quote.": "action_quote",
+    "The quote is not eligible original report evidence.": "action_attribution",
+    "An unbound report must explicitly identify the requirement.": "action_unbound_requirement",
+    "The report does not establish an affirmative pending action.": "action_not_pending",
+    "Actor, role and pending action need one affirmative original sentence.": "handoff_attribution",
+    "Unknown history evidence.": "history_evidence",
+    "A clarification must identify supplied report evidence.": "clarification_evidence",
+    "Captured checklist belongs to another provider.": "progress_provider",
+    "The complete captured checklist evidence is required.": "progress_capture",
+    "The answer selected a requirement outside the captured checklist.": "progress_requirement_selection",
+    "Onboarding answers cannot introduce uncaptured policy claims.": "unexpected_policy",
+    "Captured progress is unavailable.": "progress_unavailable",
+}
+
+
+def _failure_reason(error: BaseException) -> str:
+    """Only known internal messages may select fixed, payload-free labels."""
+    reasons = {}
+    if isinstance(error, EmbeddingUnavailable):
+        reasons = EMBEDDING_REASONS
+    elif isinstance(error, InvalidAnswer):
+        reasons = ANSWER_REASONS
+    if not error.args or not isinstance(error.args[0], str):
+        return "unspecified"
+    return reasons.get(error.args[0], "unspecified")
 
 
 def _error_codes(error: BaseException) -> tuple[str, int | None, str | None]:
@@ -57,11 +96,6 @@ def log_failure(stage: Stage, error: BaseException) -> None:
         category = error.category
     elif isinstance(error, (InvalidAnswer, ValidationError)):
         category = "invalid"
-    reason = "unspecified"
-    if isinstance(error, EmbeddingUnavailable) and error.args:
-        message = error.args[0]
-        if isinstance(message, str):
-            reason = EMBEDDING_REASONS.get(message, reason)
     cause, http_status, sqlstate = _error_codes(error)
     logger.warning(
         "Ask AI %s failed (%s). error=%s cause=%s http_status=%s sqlstate=%s reason=%s",
@@ -71,5 +105,5 @@ def log_failure(stage: Stage, error: BaseException) -> None:
         cause,
         http_status,
         sqlstate,
-        reason,
+        _failure_reason(error),
     )

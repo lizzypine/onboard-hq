@@ -95,6 +95,23 @@ requires investigation; `DatabaseUnavailable` with a SQLSTATE identifies a
 PostgreSQL failure. `gateway_configuration`, `embedding_configuration`, and
 `embedding_disabled` distinguish configuration failures without disclosing values.
 
+For `error=InvalidAnswer`, fixed reasons identify the rejected check:
+`citation_selection` means the quote is blank or its passage was not selected;
+`citation_quote` means the verbatim quote is absent or its position is ambiguous;
+`citation_span` means an exact/distinct span check failed; `uncited_explanation`
+means explanation text accompanied an outcome other than `cannot_answer`;
+`abstention_with_claims` means a `cannot_answer` draft also contained affirmative
+claims. Other fixed reasons distinguish outcome consistency and progress/handoff
+evidence checks. Unknown messages remain `unspecified`. These are diagnostic
+labels, not permission to relax validation or convert failures into abstentions.
+
+When sources do not support an answer, a valid `cannot_answer` response displays
+“Cannot answer from the available information.” A rejected generated answer still
+displays Service unavailable. To investigate a question such as “Which DEA forms
+are used?”, reproduce it after deploying this diagnostic change and inspect the
+generation warning's `reason`; the earlier `unspecified` warning cannot recover
+the failed check. No production cause is established by a synthetic regression.
+
 The diagnostic includes no question, evidence, credentials, URL, upstream message,
 or traceback. The browser still receives the generic unavailable message. After
 merging, rebuild/redeploy before reproducing a failure to get these fields.
