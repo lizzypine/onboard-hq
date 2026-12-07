@@ -23,8 +23,8 @@ rules unchanged. Hide the pending-suggestion summary when the count is zero;
 retain nonzero counts and the per-requirement pending suggestions.
 
 Move the dashboard All update history entry into the existing Edit requirement
-dialog as a separate “Update history for all requirements” button, outside the
-collapsed disclosure. Rename that disclosure “Update history for this requirement”.
+dialog as a separate “View all activity” button, outside the
+collapsed disclosure. Rename that disclosure “View requirement activity”.
 The button selects the existing All requirements filter in the same dialog and
 shows saved activity directly. It must share the filter's unsaved-draft/comment and
 frozen-save guards. Canceling a discard prompt keeps the selected requirement and

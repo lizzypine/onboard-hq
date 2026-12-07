@@ -20,5 +20,5 @@ def open_all_history(page):
     if not dialog.evaluate("node => node.open"):
         page.locator(".requirement-history-trigger").first.click()
     if dialog.get_by_label("Requirement", exact=True).input_value():
-        dialog.get_by_role("button", name="Update history for all requirements", exact=True).click()
+        dialog.get_by_role("button", name="View all activity", exact=True).click()
     return dialog

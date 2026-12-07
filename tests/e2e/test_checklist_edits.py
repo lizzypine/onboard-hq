@@ -102,7 +102,7 @@ def test_history_defaults_pending_counts_and_provider_switch(
     expect(page.locator("#request-status")).to_contain_text("Onboarding checklist")
     row(page).get_by_role("button", name="Drug screening", exact=True).focus()
     page.keyboard.press("Enter")
-    history(page).get_by_role("button", name="Update history for all requirements", exact=True).focus()
+    history(page).get_by_role("button", name="View all activity", exact=True).focus()
     page.keyboard.press("Enter")
     expect(
         history(page).get_by_role("article", name="Proposal: Drug screening")

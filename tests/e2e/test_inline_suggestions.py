@@ -130,7 +130,7 @@ def test_analysis_without_suggestions_points_to_history_even_with_older_pending(
     page.reload()
     page.get_by_label("Original update", exact=True).fill("No actionable information.")
     page.get_by_role("button", name="Analyze update", exact=True).click()
-    expect(page.locator("#request-status")).to_contain_text("Update history for all requirements")
+    expect(page.locator("#request-status")).to_contain_text("View all activity")
     expect(pending(page)).to_have_count(1)
     assert not history(page).evaluate("e => e.open")
     open_history(page)
