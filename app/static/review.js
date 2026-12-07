@@ -96,9 +96,9 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
   comment.value = commentDraft;
   commentLabel.append(comment);
   const actions = text(fields, "div", "", "actions");
-  const approve = text(actions, "button", "Approve");
-  const correct = text(actions, "button", "Approve with corrections");
-  const reject = text(actions, "button", "Reject");
+  const approve = text(actions, "button", "Approve", "review-approve");
+  const correct = text(actions, "button", "Approve with corrections", "review-correct");
+  const reject = text(actions, "button", "Reject", "review-reject");
   [approve, correct, reject].forEach(button => { button.type = "button"; });
 
   function dateAction() {

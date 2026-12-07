@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from app.database import create_pool
 from app.models import SubmitUpdateRequest
 from app.repository.updates import UpdateRepository
-from tests.e2e.requirement_ui import expand_history
+from tests.e2e.requirement_ui import expand_history, open_all_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
     editor,
@@ -173,7 +173,7 @@ def test_late_review_sorts_before_newer_submission_and_manual_edit(
     )
     decide(page, app_server, older["suggestions"][0], action="reject")
     page.reload()
-    page.get_by_role("button", name="All update history", exact=True).click()
+    open_all_history(page)
     entries = history_dialog(page).get_by_role("article")
     expect(entries).to_have_count(3)
     expect(entries.nth(0)).to_contain_text("Older synthetic update")

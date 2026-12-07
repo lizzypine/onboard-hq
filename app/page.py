@@ -34,6 +34,9 @@ PAGE = """<!doctype html>
     button { cursor: pointer; border: 1px solid #788f9b; border-radius: 5px;
       color: #172b3a; background: #f1f6f8; }
     button.primary { color: white; background: #205f79; border-color: #205f79; }
+    button.review-approve { color: white; background: #237344; border-color: #237344; }
+    button.review-correct { color: #184c2b; background: #d6f0de; border-color: #72977d; }
+    button.review-reject { color: white; background: #b4232f; border-color: #b4232f; }
     button:disabled { cursor: default; opacity: .6; }
     :focus-visible { outline: 3px solid #3088ac; outline-offset: 3px; }
     .date-help { display: inline-flex; align-items: center; justify-content: center;
@@ -110,7 +113,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=8">
-  <script src="/static/onboarding.js?v=19" type="module"></script>
+  <script src="/static/onboarding.js?v=20" type="module"></script>
 </head>
 <body data-demo-role="manager">
 <main>
@@ -166,11 +169,8 @@ PAGE = """<!doctype html>
   <section aria-labelledby="checklist-heading">
     <div class="section-heading">
       <h2 id="checklist-heading">2. Onboarding checklist</h2>
-      <div class="checklist-heading-actions">
-      <button id="open-history" type="button" aria-haspopup="dialog" disabled>All update history</button>
-      </div>
     </div>
-    <p id="pending-suggestions" role="status" aria-live="polite">0 pending suggestions</p>
+    <p id="pending-suggestions" role="status" aria-live="polite" hidden></p>
     <div id="monitoring-summary" role="region" aria-label="Monitoring summary" hidden>
       <dl class="monitoring-counts">
         <div><dt>Finished</dt><dd aria-label="Finished" id="count-finished"></dd></div>
@@ -178,7 +178,6 @@ PAGE = """<!doctype html>
         <div><dt>Overdue</dt><dd aria-label="Overdue" id="count-overdue"></dd></div>
         <div><dt>Needs review</dt><dd aria-label="Needs review" id="count-needs_review"></dd></div>
       </dl>
-      <p id="monitoring-as-of" class="notice"></p>
       <p class="notice">Remaining includes uncertain items. Needs review means the saved
         status, requirement, or provider type has no recognized completion rule;
         it does not mean a suggestion is awaiting approval.</p>
@@ -202,7 +201,8 @@ PAGE = """<!doctype html>
       Drug screening is scheduled for January 12, 2027. Insurance credentialing is still pending.”</p>
     <form id="update-form" action="/updates/analyze" method="post">
       <label for="update-text">Original update</label>
-      <textarea id="update-text" required aria-describedby="update-help update-example" placeholder="Enter an onboarding update"></textarea>
+      <textarea id="update-text" required enterkeyhint="send" aria-describedby="update-help update-example update-keyboard-help" placeholder="Enter an onboarding update"></textarea>
+      <p id="update-keyboard-help" class="notice">Press Return to analyze. Shift+Return adds a new line.</p>
       <div class="actions"><button class="primary" id="submit-update" type="submit" disabled>Analyze update</button></div>
     </form>
     <p id="request-status" role="status" aria-live="polite">Loading saved data…</p>
@@ -239,11 +239,12 @@ PAGE = """<!doctype html>
       <section id="history-section" aria-labelledby="history-section-heading">
         <h3 id="history-global-heading" hidden>Saved activity</h3>
         <details id="history-disclosure">
-        <summary><h3 id="history-section-heading">Update history</h3></summary>
+        <summary><h3 id="history-section-heading">Update history for this requirement</h3></summary>
         <div class="history-section-title"><button type="button" id="refresh-history">Refresh history</button></div>
         <p id="history-status" role="status" aria-live="polite"></p>
         <div id="history-entries"></div>
         </details>
+        <div class="actions"><button id="open-history" type="button" disabled>Update history for all requirements</button></div>
       </section>
     </div>
     <footer><button type="button" data-close-history>Close</button></footer>
@@ -251,7 +252,7 @@ PAGE = """<!doctype html>
   <section id="knowledge-sources" aria-labelledby="sources-heading" hidden>
     <details id="licensing-guidance">
     <summary><h2 id="sources-heading">Manage licensing guidance</h2></summary>
-    <p class="knowledge-muted">Review and publish sources for licensing questions.</p>
+    <p class="knowledge-muted">Review and publish sources used for licensing questions. This text is used to inform the Ask AI responses</p>
     <p id="source-catalog-status" class="knowledge-status" role="status"></p>
     <div id="source-catalog"></div>
     <div class="knowledge-actions">

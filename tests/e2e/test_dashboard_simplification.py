@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.requirement_ui import open_all_history
 from tests.e2e.test_ask_ai import open_ask, send
 from tests.e2e.test_ask_ai_progress import PROGRESS_QUESTION
 from tests.e2e.test_checklist_edits import load, row
@@ -28,7 +29,7 @@ def test_requirement_editor_and_collapsed_history(page, app_server):
     row(page).get_by_role("button", name="Drug screening", exact=True).click()
     expect(disclosure).not_to_have_attribute("open", "")
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="All update history", exact=True).click()
+    open_all_history(page)
     expect(dialog.locator("#history-entries")).to_be_visible()
 
 
@@ -96,7 +97,12 @@ def test_collapsed_history_summary_wraps_keyboard_focus_inside_dialog(page, app_
     summary = dialog.locator("#history-disclosure > summary")
     summary.focus()
     page.keyboard.press("Tab")
+    all_history = dialog.get_by_role("button", name="Update history for all requirements", exact=True)
+    expect(all_history).to_be_focused()
+    page.keyboard.press("Tab")
     expect(dialog.locator(".history-close")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(all_history).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(summary).to_be_focused()
 
