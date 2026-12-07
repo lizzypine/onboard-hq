@@ -46,7 +46,7 @@ def test_form_first_hierarchy_and_original_values_replace_redundant_content(
     expect(comment).to_have_attribute("placeholder", "Add context about this update…")
     expect(group).to_contain_text("included in the update history")
     section = dialog.locator("#history-disclosure")
-    expect(section).not_to_have_attribute("open", "")
+    expect(section).to_be_hidden()
     expand_history(dialog)
     expect(
         section.get_by_role("button", name="Refresh history", exact=True)

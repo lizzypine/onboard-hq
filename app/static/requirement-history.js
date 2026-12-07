@@ -21,6 +21,7 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
   const commentHost = dialog.querySelector("#history-comment-editor");
   const title = dialog.querySelector("#history-heading");
   const disclosure = dialog.querySelector("#history-disclosure");
+  const activityToggle = dialog.querySelector("#toggle-requirement-activity");
   const footer = dialog.querySelector("footer");
   let provider = null, updates = [], edits = [], comments = [], selectedId = null, busy = false;
   let opener = null, openerId = null, openingProvider = null;
@@ -60,6 +61,7 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
 
   function syncControls() {
     trigger.disabled = busy || !provider;
+    activityToggle.disabled = busy || !provider || selectedId === null;
     refresh.disabled = busy || !provider;
     filter.disabled = busy || !provider;
     syncEditor();
@@ -68,7 +70,6 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
   function draw() {
     const requirement = provider.requirements.find(item => item.id === selectedId);
     title.textContent = requirement ? "Edit requirement" : "Update history";
-    dialog.querySelector("#history-section-heading").textContent = requirement ? "View requirement activity" : "Saved activity";
     context.textContent = provider.name + (provider.archived_at ? " · Archived" : "");
     current.replaceChildren();
     current.hidden = !requirement;
@@ -93,12 +94,23 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
     events.forEach(entry => renderHistoryEntry(entries, entry, {showRequirement: selectedId === null}));
   }
 
+  function setActivityExpanded(expanded) {
+    disclosure.hidden = !expanded;
+    activityToggle.setAttribute("aria-expanded", String(expanded));
+    activityToggle.textContent = expanded ? "Hide requirement activity" : "View requirement activity";
+  }
+
   function resetHistoryDisclosure() {
     trigger.hidden = selectedId === null;
-    disclosure.querySelector("summary").hidden = selectedId === null;
+    activityToggle.hidden = selectedId === null;
+    dialog.querySelector("#history-activity-actions").hidden = selectedId === null;
+    dialog.querySelector("#history-section-heading").hidden = selectedId === null;
     dialog.querySelector("#history-global-heading").hidden = selectedId !== null;
+    dialog.querySelector("#history-activity-help").textContent = selectedId === null
+      ? "Review saved activity across this provider's requirements."
+      : "Review saved changes, comments and update decisions.";
     dialog.querySelector("#history-section").setAttribute("aria-labelledby", selectedId === null ? "history-global-heading" : "history-section-heading");
-    disclosure.open = selectedId === null;
+    setActivityExpanded(selectedId === null);
   }
 
   function open(requirementId = null, source = fallbackFocus) {
@@ -113,7 +125,7 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
     draw();
     resetHistoryDisclosure();
     dialog.showModal();
-    syncEditor();
+    syncControls();
     dialog.querySelector(".history-body").scrollTop = 0;
   }
 
@@ -127,6 +139,9 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
 
   trigger.addEventListener("click", () => {
     if (selectRequirement(null)) filter.focus();
+  });
+  activityToggle.addEventListener("click", () => {
+    if (!busy && provider && selectedId !== null) setActivityExpanded(disclosure.hidden);
   });
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", requestClose));
   dialog.addEventListener("cancel", event => { event.preventDefault(); requestClose(); });
@@ -182,7 +197,7 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
     filter.value = nextId === null ? "" : String(nextId);
     draw();
     resetHistoryDisclosure();
-    syncEditor();
+    syncControls();
     return true;
   }
   filter.addEventListener("change", () => selectRequirement(filter.value === "" ? null : Number(filter.value)));
