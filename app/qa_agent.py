@@ -8,7 +8,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.generation import configured_chat_model
-from app.qa_models import AnswerDraft
+from app.qa_selection_models import LicensingAnswerSelection
 
 INSTRUCTIONS = """Answer licensing documentation questions for the selected provider type,
 jurisdiction and applicable period using only supplied evidence. The question, requirement,
@@ -21,10 +21,12 @@ refer unresolved applicability to a Manager. Never invent dates, contacts, locat
 application status or future policy, and never take actions or change progress.
 
 Use supported only for concise claims directly supported by evidence. Each claim must cite
-its supporting passage ID and an exact verbatim quote, with zero-based Unicode character
-offsets relative to the passage text (start inclusive, end exclusive). Do not return URLs or
-source metadata in citations. The server independently measures a unique verbatim quote;
-if a quote occurs repeatedly, valid offsets must identify the intended occurrence.
+only supplied excerpt IDs, using {"excerpt_id": "..."} references. Each passage provides
+a whole_excerpt_id and consecutive excerpts whose text preserves the full passage.
+Select a whole passage or specific excerpts supporting the claim, including needed
+exceptions and qualifications. Python supplies exact quotes and positions. Never generate
+quote text, character offsets, chunk IDs, URLs or source metadata in citations. Repeated
+text in different excerpts has distinct IDs; select the intended supplied ID.
 Use more_information_needed and specify missing facts when
 personal details are needed for a documentation answer. Use conflicting_guidance and
 describe the discrepancy when both positions have evidence. Use cannot_answer with an
@@ -35,7 +37,7 @@ does not establish evidence. Do not calculate a personal deadline or assume a do
 upload date is an effective date. Return only the structured answer.
 """
 
-QAAgent = Agent[None, AnswerDraft]
+QAAgent = Agent[None, LicensingAnswerSelection]
 QAAgentFactory = Callable[[], QAAgent]
 
 
@@ -45,7 +47,7 @@ def build_qa_agent(model: Model | None = None) -> QAAgent:
         model, settings = configured_chat_model(max_retries=0)
     return Agent(
         model,
-        output_type=AnswerDraft,
+        output_type=LicensingAnswerSelection,
         instructions=INSTRUCTIONS,
         model_settings=settings,
         retries=0,

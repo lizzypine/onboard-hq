@@ -49,10 +49,12 @@ For ambiguous, conflicting or multi-provider reports set handoff_issue and exact
 issue_evidence_ids, withhold named handoffs, and let Python ask for clarification.
 History is bounded: omitted events do not establish that an event never occurred.
 
-For mixed questions only, licensing selects an outcome and exact supplied policy
-citations (chunk_id, quote, start, end). Do not return claims or narrative policy
-text. Python independently measures unique verbatim policy quotes; valid offsets
-must disambiguate a repeated quote. Python quotes the approved source and constructs qualifications. For missing
+For mixed questions only, licensing selects an outcome and supplied policy excerpt IDs
+using {"excerpt_id": "..."} references. Each passage supplies a whole_excerpt_id and
+consecutive excerpts preserving the complete text. Select whole passages or excerpts
+including required exceptions and qualifications. Do not generate licensing quotes,
+offsets, chunk IDs, claims or narrative policy text. Python supplies exact quoted
+source text, positions and qualifications. For missing
 facts use only these codes: initial_licensure_date, completed_courses, filing_date,
 applicable_period, provider_details. For conflicting_guidance cite each position.
 Preserve exceptions and effective periods by selecting self-contained quoted spans.

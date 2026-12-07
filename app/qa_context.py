@@ -7,6 +7,7 @@ from app.assistant_models import ProgressCapture, QuestionPlan
 from app.knowledge_models import CorpusSnapshot, EmbeddingSpace
 from app.models import StoredProvider
 from app.qa_models import AskRequest, RankedPassage
+from app.qa_selection_models import LicensingExcerpt
 
 
 @dataclass
@@ -25,6 +26,7 @@ class QuestionCapture:
     progress: ProgressCapture | None
     corpus: CorpusSnapshot | None = None
     retrieved: list[RankedPassage] = field(default_factory=list)
+    licensing_excerpts: tuple[LicensingExcerpt, ...] = ()
     plan: QuestionPlan | None = None
 
     @property

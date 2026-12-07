@@ -9,11 +9,11 @@ from app.knowledge_models import Contract
 from app.models import RecordId, StoredProvider
 from app.qa_models import (
     AnswerDraft,
-    CitationRef,
     ClaimDraft,
     DraftOutcome,
     ProgressCitationRef,
 )
+from app.qa_selection_models import ExcerptRef
 
 EvidenceScope = Literal[
     "onboarding", "licensing", "mixed", "clarification", "unsupported"
@@ -72,7 +72,7 @@ class HandoffDraft(NextActionDraft):
 
 class PolicySelection(Contract):
     outcome: DraftOutcome
-    citations: Annotated[list[CitationRef], Field(max_length=12)] = Field(
+    citations: Annotated[list[ExcerptRef], Field(max_length=12)] = Field(
         default_factory=list
     )
     missing_facts: list[

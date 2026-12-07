@@ -455,3 +455,47 @@ def test_knowledge_metadata_uses_hawaii_day_and_preserves_effective_dates(
         return [dateOrUnknown('2026-11-24T04:00:00Z'), dateOrUnknown('2026-11-24')];
     }""")
     assert dates == ["2026-11-23", "2026-11-24"]
+
+
+def test_dea_excerpt_selection_renders_exact_repeat_and_qualification(page, app_server):
+    text = (
+        "Synthetic DEA excerpt fixture.\n"
+        "Form TEST-A is used for new requests.\n"
+        "Form TEST-A is used for new requests.\n"
+        "Exception: prior approvals retain their original conditions."
+    )
+    version = create_source(
+        page,
+        app_server,
+        text=text,
+        scopes=[{"provider_type": "Dentist", "jurisdiction": "HI", "topic": "dea"}],
+    )
+    publish_source(page, app_server, version)
+    dialog = open_ask(page, app_server)
+    with page.expect_response(
+        lambda response: response.url.endswith("/qa/ask")
+    ) as sent:
+        send(dialog, "Which DEA forms are used?")
+    answer = answer_payload(sent.value)
+    assert answer["outcome"] == "supported"
+    citations = [
+        citation for claim in answer["claims"] for citation in claim["citations"]
+    ]
+    first = text.index("Form TEST-A")
+    second = text.index("Form TEST-A", first + 1)
+    assert citations[0]["char_start"] == second
+    assert citations[0]["quote"] == "Form TEST-A is used for new requests.\n"
+    assert (
+        citations[1]["quote"]
+        == "Exception: prior approvals retain their original conditions."
+    )
+    expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
+    expect(dialog.locator("#ask-answer")).to_contain_text("exception still applies")
+    dialog.get_by_text("[1] Internal licensing guide", exact=True).click()
+    expect(dialog.locator("blockquote")).to_have_text(
+        [
+            "Form TEST-A is used for new requests.",
+            "Exception: prior approvals retain their original conditions.",
+        ]
+    )
+    expect(dialog.locator("img")).to_have_count(0)

@@ -51,6 +51,31 @@ class BrowserEmbeddings(SyntheticEmbeddings):
 
 def answer_for(prompt):
     question = prompt["question"]
+    if question == "Which DEA forms are used?" and any(
+        "Synthetic DEA excerpt fixture." in excerpt["text"]
+        for passage in prompt["passages"]
+        for excerpt in passage["excerpts"]
+    ):
+        matches = [
+            excerpt
+            for passage in prompt["passages"]
+            for excerpt in passage["excerpts"]
+            if "Form TEST-A is used for new requests." in excerpt["text"]
+        ]
+        return {
+            "outcome": "supported",
+            "claims": [
+                {
+                    "text": "Fictional new requests use Form TEST-A.",
+                    "citations": [{"excerpt_id": matches[1]["excerpt_id"]}],
+                },
+                cited_fixture(
+                    prompt["passages"],
+                    "The fictional exception still applies.",
+                    "Exception: prior approvals retain their original conditions.",
+                ),
+            ],
+        }
     if question == "How much CE do I personally have left?":
         return {
             "outcome": "more_information_needed",
@@ -84,15 +109,8 @@ def answer_for(prompt):
 
 
 def cited_fixture(passages, statement, quote):
-    passage = next(p for p in passages if quote in p["text"])
-    start = passage["text"].index(quote)
-    citation = {
-        "chunk_id": passage["chunk_id"],
-        "quote": quote,
-        "start": start,
-        "end": start + len(quote),
-    }
-    return {"text": statement, "citations": [citation]}
+    excerpt = next(e for p in passages for e in p["excerpts"] if quote in e["text"])
+    return {"text": statement, "citations": [{"excerpt_id": excerpt["excerpt_id"]}]}
 
 
 def output_for(scenario):

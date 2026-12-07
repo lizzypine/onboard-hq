@@ -23,6 +23,7 @@ from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
 from app.repository.qa import QARepository
 from app.rules.knowledge import JURISDICTION, KnowledgeConflict, require_space
 from app.rules.qa import InvalidAnswer, validate_answer
+from app.rules.qa_excerpts import build_excerpt_catalog, passage_excerpt_prompt
 
 QAClock = Callable[[], date]
 
@@ -46,7 +47,7 @@ def _prompt(
         passages.append(
             {
                 "chunk_id": chunk.id,
-                "text": chunk.text,
+                **passage_excerpt_prompt(capture.licensing_excerpts, chunk.id),
                 "section": chunk.section[:240],
                 "title": version.document.title,
                 "authority": version.document.publisher,
@@ -85,6 +86,7 @@ async def _retrieval(
     capture.corpus = corpus
     retrieved = await repo.retrieve(corpus, question, vectors[0])
     capture.retrieved = retrieved
+    capture.licensing_excerpts = build_excerpt_catalog(retrieved)
     return corpus, retrieved
 
 

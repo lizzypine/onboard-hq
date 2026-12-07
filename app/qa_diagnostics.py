@@ -23,6 +23,9 @@ EMBEDDING_REASONS = {
     "Published guidance has no index evidence.": "empty_index",
 }
 ANSWER_REASONS = {
+    "Licensing excerpts require bounded selected passages.": "excerpt_context",
+    "A citation must select a supplied licensing excerpt.": "excerpt_selection",
+    "Licensing excerpt selections must be distinct.": "excerpt_duplicate",
     "A citation requires an exact selected passage quote.": "citation_selection",
     "A citation quote is absent or its position is ambiguous.": "citation_quote",
     "Licensing claims require reviewed licensing passages.": "licensing_evidence",
