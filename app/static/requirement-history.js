@@ -68,7 +68,7 @@ export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefre
   function draw() {
     const requirement = provider.requirements.find(item => item.id === selectedId);
     title.textContent = requirement ? "Edit requirement" : "Update history";
-    dialog.querySelector("#history-section-heading").textContent = requirement ? "Update history for this requirement" : "Saved activity";
+    dialog.querySelector("#history-section-heading").textContent = requirement ? "View requirement activity" : "Saved activity";
     context.textContent = provider.name + (provider.archived_at ? " · Archived" : "");
     current.replaceChildren();
     current.hidden = !requirement;

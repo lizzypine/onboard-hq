@@ -97,7 +97,7 @@ def test_collapsed_history_summary_wraps_keyboard_focus_inside_dialog(page, app_
     summary = dialog.locator("#history-disclosure > summary")
     summary.focus()
     page.keyboard.press("Tab")
-    all_history = dialog.get_by_role("button", name="Update history for all requirements", exact=True)
+    all_history = dialog.get_by_role("button", name="View all activity", exact=True)
     expect(all_history).to_be_focused()
     page.keyboard.press("Tab")
     expect(dialog.locator(".history-close")).to_be_focused()

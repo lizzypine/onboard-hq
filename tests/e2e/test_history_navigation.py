@@ -7,7 +7,7 @@ from tests.e2e.test_checklist_edits import load, row
 from tests.e2e.test_comments import open_composer
 from tests.e2e.test_requirement_history import submit
 
-ALL_HISTORY = "Update history for all requirements"
+ALL_HISTORY = "View all activity"
 
 
 def test_internal_history_button_switches_scope_and_restores_row_focus(
@@ -20,7 +20,7 @@ def test_internal_history_button_switches_scope_and_restores_row_focus(
     )
     source.click()
     dialog = page.locator("#history-dialog")
-    expect(dialog.get_by_role("heading", name="Update history for this requirement", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("heading", name="View requirement activity", exact=True)).to_be_visible()
     all_history = dialog.get_by_role("button", name=ALL_HISTORY, exact=True)
     expect(all_history).to_be_visible()
     assert all_history.evaluate("node => !node.closest('details')")

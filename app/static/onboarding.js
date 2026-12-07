@@ -3,7 +3,7 @@
 import {renderReviewControls} from "./review.js?v=7";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
 import {setupChecklist} from "./checklist.js?v=16";
-import {setupRequirementHistory} from "./requirement-history.js?v=9";
+import {setupRequirementHistory} from "./requirement-history.js?v=10";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
@@ -256,7 +256,7 @@ updateForm.addEventListener("submit", async event => {
     const hasPending = state.history.some(update => update.id === analyzed.id && update.processing_state === "completed" && update.suggestions.some(s => !s.decision));
     status.textContent = hasPending
       ? "Update and suggestions saved. Review pending suggestions beneath their requirements in the Onboarding checklist."
-      : "Update saved. No pending suggestions from this update. Open a requirement, then choose Update history for all requirements for the saved result and any warnings.";
+      : "Update saved. No pending suggestions from this update. Open a requirement, then choose View all activity for the saved result and any warnings.";
   } catch (error) {
     if (error.savedUpdateId) state.pending = null;
     if (!saved) {

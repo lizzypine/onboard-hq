@@ -113,7 +113,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=8">
-  <script src="/static/onboarding.js?v=20" type="module"></script>
+  <script src="/static/onboarding.js?v=21" type="module"></script>
 </head>
 <body data-demo-role="manager">
 <main>
@@ -239,12 +239,12 @@ PAGE = """<!doctype html>
       <section id="history-section" aria-labelledby="history-section-heading">
         <h3 id="history-global-heading" hidden>Saved activity</h3>
         <details id="history-disclosure">
-        <summary><h3 id="history-section-heading">Update history for this requirement</h3></summary>
+        <summary><h3 id="history-section-heading">View requirement activity</h3></summary>
         <div class="history-section-title"><button type="button" id="refresh-history">Refresh history</button></div>
         <p id="history-status" role="status" aria-live="polite"></p>
         <div id="history-entries"></div>
         </details>
-        <div class="actions"><button id="open-history" type="button" disabled>Update history for all requirements</button></div>
+        <div class="actions"><button id="open-history" type="button" disabled>View all activity</button></div>
       </section>
     </div>
     <footer><button type="button" data-close-history>Close</button></footer>
