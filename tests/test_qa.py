@@ -50,13 +50,9 @@ def publish_text(client, text=QUOTE, **options):
     return client.get(f"/knowledge/versions/{version}").json()
 
 
-def evidence(chunk_id, quote=QUOTE, start=0, end=None):
-    return {
-        "chunk_id": chunk_id,
-        "quote": quote,
-        "start": start,
-        "end": start + len(quote) if end is None else end,
-    }
+def evidence(chunk_id, part=None):
+    suffix = f"s{part}" if part is not None else "whole"
+    return {"excerpt_id": f"p{chunk_id}-{suffix}"}
 
 
 def supported(*refs):
@@ -221,34 +217,24 @@ def test_personal_remaining_ce_requests_concrete_facts(client, seeded_provider):
 
 
 @pytest.mark.parametrize(
-    "change,recoverable",
+    "change",
     [
-        ({"chunk_id": 999999}, False),
-        ({"quote": "Fake license."}, False),
-        ({"start": 1}, True),
-        ({"end": 9999}, True),
-        ({"start": -1}, False),
-        (None, False),
+        {"excerpt_id": "p999999-whole"},
+        {"quote": "Fake license."},
+        {"start": 1},
+        {"end": 9999},
+        {"chunk_id": 7},
+        None,
     ],
 )
-def test_licensing_output_requires_resolvable_exact_evidence(
-    client, seeded_provider, change, recoverable
+def test_licensing_output_requires_only_supplied_excerpt_references(
+    client, seeded_provider, change
 ):
     version = publish_text(client)
     ref = evidence(version["chunks"][0]["id"])
     output = supported(ref | change) if change is not None else supported()
     install_model(TestModel(custom_output_args=output))
-    answer = ask(client, ask_body(seeded_provider))
-    if recoverable:
-        assert answer["outcome"] == "supported"
-        citation = answer["claims"][0]["citations"][0]
-        assert (citation["char_start"], citation["char_end"], citation["quote"]) == (
-            0,
-            17,
-            QUOTE,
-        )
-    else:
-        assert_unavailable(answer)
+    assert_unavailable(ask(client, ask_body(seeded_provider)))
 
 
 def test_exact_citation_response_and_retained_source_survive_withdrawal(
@@ -257,7 +243,7 @@ def test_exact_citation_response_and_retained_source_survive_withdrawal(
     version = publish_text(client, "Résumé. " + QUOTE)
     chunk = version["chunks"][0]
     install_model(
-        TestModel(custom_output_args=supported(evidence(chunk["id"], start=8, end=25)))
+        TestModel(custom_output_args=supported(evidence(chunk["id"], part=2)))
     )
     first = ask(client, ask_body(seeded_provider))
     assert first["outcome"] == "supported"
@@ -306,7 +292,7 @@ def test_malicious_question_and_text_have_no_tools_or_progress_writes(
                 )
             )
             assert data["question"] == question
-            assert data["passages"][0]["text"] == text
+            assert "".join(e["text"] for e in data["passages"][0]["excerpts"]) == text
             return await super().request(
                 messages, model_settings, model_request_parameters
             )

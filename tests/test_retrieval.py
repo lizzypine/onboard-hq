@@ -232,15 +232,7 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
             version = published[item["source"]]
             locator = fixture["sources"][item["source"]]["passages"][item["passage"]]
             chunk = next(p for p in version.chunks if p.text == locator["text"])
-            start = chunk.text.index(item["quote"])
-            refs.append(
-                {
-                    "chunk_id": chunk.id,
-                    "quote": item["quote"],
-                    "start": start,
-                    "end": start + len(item["quote"]),
-                }
-            )
+            refs.append({"excerpt_id": f"p{chunk.id}-whole"})
             expected.append((version.id, chunk.id))
         # Predetermined TestModel output exercises the citation gate and response.
         # The retrieved evidence set below comes from PostgreSQL, independently.
@@ -284,12 +276,13 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
                 ]
                 assert actual["source_key"] == item["source"]
                 assert actual["source_checksum"] == version.checksum
-                assert actual["quote"] == item["quote"]
+                assert actual["quote"] == locator["text"]
+                assert item["quote"] in actual["quote"]
                 assert actual["page"] == locator["page"]
                 assert actual["section"] == locator["section"]
                 assert (
                     version.text[actual["char_start"] : actual["char_end"]]
-                    == item["quote"]
+                    == actual["quote"]
                 )
     assert failures == []
 
@@ -352,9 +345,7 @@ def test_dental_ce_retrieves_only_applicable_scope_rows_despite_initial_license_
 
     renewal, shared, ned, mixed = asyncio.run(seed())
     install_model(
-        TestModel(
-            custom_output_args=supported(evidence(renewal.chunks[0].id, expected_quote))
-        )
+        TestModel(custom_output_args=supported(evidence(renewal.chunks[0].id)))
     )
     initial_row = next(
         r for r in seeded_provider.requirements if r.name == "Hawaii dental license"
@@ -478,7 +469,7 @@ def test_unidentified_question_family_reaches_cross_topic_source_in_either_row(
                 "claims": [
                     {
                         "text": quote,
-                        "citations": [evidence(version.chunks[0].id, quote)],
+                        "citations": [evidence(version.chunks[0].id)],
                     }
                 ],
             }

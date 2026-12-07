@@ -17,7 +17,7 @@ from tests.test_question_retention import assert_no_question_records
     [
         ("abstention", "cannot_answer", None),
         ("abstention_with_claims", "service_unavailable", "abstention_with_claims"),
-        ("absent_quote", "service_unavailable", "citation_quote"),
+        ("foreign_excerpt", "service_unavailable", "excerpt_selection"),
     ],
 )
 def test_dea_abstention_is_not_a_validation_failure(
@@ -26,16 +26,18 @@ def test_dea_abstention_is_not_a_validation_failure(
     # Synthetic policy is a fixture, not a statement about real DEA forms.
     policy = "Synthetic only: Form TEST-A is used for fictional registration."
     source = publish_text(client, policy, scopes=[SCOPE | {"topic": "dea"}])
-    citation = evidence(source["chunks"][0]["id"], quote=policy)
+    citation = evidence(source["chunks"][0]["id"])
     output = {
         "outcome": "cannot_answer",
         "explanation": "The supplied guidance does not establish which DEA forms apply.",
     }
     if generated != "abstention":
-        if generated == "absent_quote":
-            citation = citation | {"quote": "private-invented-policy-quote"}
+        if generated == "foreign_excerpt":
+            citation = {"excerpt_id": "private-foreign-excerpt"}
             output = {"outcome": "supported"}
-        output["claims"] = [{"text": "private-generated-claim", "citations": [citation]}]
+        output["claims"] = [
+            {"text": "private-generated-claim", "citations": [citation]}
+        ]
     install_model(TestModel(custom_output_args=output))
     before = client.get(f"/providers/{seeded_provider.id}").json()
     body = ask_body(seeded_provider, "Which DEA forms are used?", mode="unified")

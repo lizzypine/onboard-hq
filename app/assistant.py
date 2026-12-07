@@ -33,11 +33,13 @@ from app.qa_models import (
     QuestionAnswer,
     RankedPassage,
 )
+from app.qa_selection_models import LicensingExcerpt
 from app.repository.qa import QARepository
 from app.rules.assistant import build_progress_claims
 from app.rules.knowledge import KnowledgeConflict
 from app.rules.monitoring import monitor_provider
-from app.rules.qa import InvalidAnswer, resolve_licensing_citations
+from app.rules.qa import InvalidAnswer, validate_answer
+from app.rules.qa_excerpts import resolve_excerpt_refs
 
 STAGE_ERRORS = (
     AgentConfigurationError,
@@ -100,6 +102,7 @@ def _combined(
     plan: QuestionPlan,
     selected: ProgressAnswerDraft,
     retrieved: list[RankedPassage],
+    excerpts: tuple[LicensingExcerpt, ...],
 ) -> tuple[UnifiedTerminalDraft, bool]:
     claims = build_progress_claims(progress, plan, selected)
     guidance_unavailable = plan.scope == "mixed" and not retrieved
@@ -112,7 +115,7 @@ def _combined(
         return UnifiedTerminalDraft(
             outcome="supported", claims=claims
         ), plan.scope == "mixed"
-    policy = _policy_answer(licensing, retrieved)
+    policy = _policy_answer(licensing, retrieved, excerpts)
     if licensing.outcome == "cannot_answer":
         return UnifiedTerminalDraft(outcome="supported", claims=claims), True
     return UnifiedTerminalDraft(
@@ -124,7 +127,9 @@ def _combined(
 
 
 def _policy_answer(
-    selection: PolicySelection, retrieved: list[RankedPassage]
+    selection: PolicySelection,
+    retrieved: list[RankedPassage],
+    excerpts: tuple[LicensingExcerpt, ...],
 ) -> AnswerDraft:
     facts = {
         "initial_licensure_date": "initial licensure date",
@@ -137,7 +142,7 @@ def _policy_answer(
         ClaimDraft(
             text=f"Quoted licensing guidance: “{citation.quote}”", citations=[citation]
         )
-        for citation in selection.citations
+        for citation in resolve_excerpt_refs(selection.citations, excerpts)
     ]
     answer = AnswerDraft(
         outcome=selection.outcome,
@@ -154,7 +159,8 @@ def _policy_answer(
         if selection.outcome == "conflicting_guidance"
         else None,
     )
-    return resolve_licensing_citations(answer, retrieved)
+    validate_answer(answer, retrieved)
+    return answer
 
 
 async def _progress_answer(
@@ -193,7 +199,9 @@ async def _progress_answer(
             result = await agent.run(
                 json.dumps(prompt), usage_limits=UsageLimits(request_limit=1)
             )
-        answer, unavailable = _combined(progress, plan, result.output, retrieved)
+        answer, unavailable = _combined(
+            progress, plan, result.output, retrieved, capture.licensing_excerpts
+        )
     except STAGE_ERRORS as error:
         log_failure("generation", error)
         answer = None

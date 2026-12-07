@@ -49,7 +49,7 @@ def test_licensing_partial_claims_wait_for_exact_evidence_and_qualifications(
 ):
     policy = "Synthetic only: Applicants must complete the course. Renewals are exempt."
     version = publish_text(client, text=policy)
-    ref = evidence(version["chunks"][0]["id"], quote=policy)
+    ref = evidence(version["chunks"][0]["id"])
     claims = [
         {"text": f"Checked licensing statement {i}", "citations": [ref]}
         for i in range(3)
@@ -105,8 +105,8 @@ def test_licensing_partial_claims_wait_for_exact_evidence_and_qualifications(
 def test_invalid_complete_citation_never_becomes_a_streamed_claim(
     client, seeded_provider, db_url
 ):
-    version = publish_text(client)
-    ref = evidence(version["chunks"][0]["id"], quote="Invented citation")
+    publish_text(client)
+    ref = evidence(999999)
     output = {
         "outcome": "supported",
         "claims": [{"text": "Invented", "citations": [ref]}] * 2,

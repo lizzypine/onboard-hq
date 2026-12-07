@@ -262,19 +262,16 @@ def test_mixed_policy_quotes_cannot_rewrite_progress_or_attribute_a_person(
                     if isinstance(part, UserPromptPart)
                 )
             )
-            passage = next(p for p in prompt["passages"] if quote in p["text"])
-            start = passage["text"].index(quote)
+            excerpt = next(
+                e
+                for p in prompt["passages"]
+                for e in p["excerpts"]
+                if quote in e["text"]
+            )
             self.custom_output_args = {
                 "licensing": {
                     "outcome": "supported",
-                    "citations": [
-                        {
-                            "chunk_id": passage["chunk_id"],
-                            "quote": quote,
-                            "start": start,
-                            "end": start + len(quote),
-                        }
-                    ],
+                    "citations": [{"excerpt_id": excerpt["excerpt_id"]}],
                 }
             }
             return await super().request(

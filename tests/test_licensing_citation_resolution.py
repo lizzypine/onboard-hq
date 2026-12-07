@@ -28,24 +28,21 @@ from tests.test_qa import QUOTE, evidence, publish_text, supported
 
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize(
-    "prefix,reported_start,reported_end,expected_start,expected_end",
-    [("Résumé. ", 7, 24, 8, 25), ("🦷 ", 3, 20, 2, 19)],
+    "prefix,part,expected_start,expected_end",
+    [("Résumé. ", 2, 8, 25), ("🦷. ", 2, 3, 20)],
 )
-def test_exact_quote_recovers_miscounted_unicode_offsets(
+def test_excerpt_selection_has_server_measured_unicode_offsets(
     client,
     seeded_provider,
     db_url,
     stream,
     prefix,
-    reported_start,
-    reported_end,
+    part,
     expected_start,
     expected_end,
 ):
     version = publish_text(client, prefix + QUOTE)
-    reference = evidence(
-        version["chunks"][0]["id"], start=reported_start, end=reported_end
-    )
+    reference = evidence(version["chunks"][0]["id"], part=part)
     snapshots = []
 
     async def scenario():
@@ -79,8 +76,7 @@ def test_exact_quote_recovers_miscounted_unicode_offsets(
             assert len(snapshots) == (1 if stream else 0)
 
     asyncio.run(scenario())
-    assert reference["start"] == reported_start
-    assert reference["end"] == reported_end
+    assert set(reference) == {"excerpt_id"}
 
 
 def test_mixed_policy_uses_measured_quote_positions():
@@ -95,12 +91,15 @@ def test_mixed_policy_uses_measured_quote_positions():
     )
     selection = PolicySelection(
         outcome="supported",
-        citations=[CitationRef(chunk_id=7, quote=QUOTE, start=7, end=24)],
+        citations=[{"excerpt_id": "p7-s2"}],
     )
-    answer = _policy_answer(selection, [RankedPassage(chunk=chunk, context_order=1)])
+    from app.rules.qa_excerpts import build_excerpt_catalog
+
+    passages = [RankedPassage(chunk=chunk, context_order=1)]
+    answer = _policy_answer(selection, passages, build_excerpt_catalog(passages))
     citation = answer.claims[0].citations[0]
     assert (citation.start, citation.end, citation.quote) == (8, 25, QUOTE)
-    assert selection.citations[0].start == 7
+    assert selection.citations[0].excerpt_id == "p7-s2"
 
 
 def draft_and_passages(text, quote=QUOTE, start=1, end=2, *, selected=True, chunk_id=7):

@@ -75,15 +75,20 @@ Manager/Non-manager role switch remains independent of this shared demo gate.
 
 ## Licensing citations
 
-Ask AI verifies licensing quotes against the exact passages selected for the
-question. If the model quotes a passage exactly but miscounts its character
-positions, the server measures the positions when that quote occurs only once in
-the referenced passage. A valid position can identify a specific repeated quote.
-Unknown passages, absent or ambiguous quotes, and duplicate citations within one
-claim remain rejected. Quotes are never trimmed, normalized, or fuzzy-matched.
-The same checks apply to streamed licensing answers and the licensing part of
-mixed answers; progress/handoff evidence rules remain unchanged. See the
-[scoped design](docs/superpowers/specs/2026-12-06-licensing-citation-offsets-design.md).
+Ask AI gives the model IDs for exact source excerpts. The model selects IDs;
+Python supplies the original quotes and Unicode positions, then runs the existing
+strict citation and outcome checks. Whole-passage and consecutive sentence/line
+choices preserve the full selected source context, including later qualifications.
+Repeated text has distinct choices for its different positions. The model cannot
+supply licensing quote text, character positions or source metadata.
+
+The catalog uses only the current request's selected passages and remains in
+memory. Unknown/unselected IDs, duplicate spans, malformed selections and invalid
+outcomes still fail. Retrieval eligibility, reviewed originals, the model gateway,
+request limits and public citation responses stay unchanged. Progress and handoff
+quotes keep their existing contracts. The direct/legacy exact-quote resolver still
+rejects absent or ambiguous quotations; generation no longer relies on copying
+those quotes. See the [excerpt-selection design](docs/superpowers/specs/2026-12-06-licensing-excerpt-selection-design.md).
 
 ## Diagnosing Ask AI failures
 
@@ -96,6 +101,10 @@ PostgreSQL failure. `gateway_configuration`, `embedding_configuration`, and
 `embedding_disabled` distinguish configuration failures without disclosing values.
 
 For `error=InvalidAnswer`, fixed reasons identify the rejected check:
+`excerpt_context` means selected passage bounds/integrity failed;
+`excerpt_selection` means a generated ID was not in the supplied excerpt catalog;
+`excerpt_duplicate` means a selection list repeated an ID.
+For direct/legacy quote validation,
 `citation_selection` means the quote is blank or its passage was not selected;
 `citation_quote` means the verbatim quote is absent or its position is ambiguous;
 `citation_span` means an exact/distinct span check failed; `uncited_explanation`
@@ -107,10 +116,9 @@ labels, not permission to relax validation or convert failures into abstentions.
 
 When sources do not support an answer, a valid `cannot_answer` response displays
 “Cannot answer from the available information.” A rejected generated answer still
-displays Service unavailable. To investigate a question such as “Which DEA forms
-are used?”, reproduce it after deploying this diagnostic change and inspect the
-generation warning's `reason`; the earlier `unspecified` warning cannot recover
-the failed check. No production cause is established by a synthetic regression.
+displays Service unavailable. After deploying a change, explicitly reproduce a
+failing question and inspect the warning's `reason`. A synthetic regression does
+not establish the exact rejected production quote or verify a live model answer.
 
 The diagnostic includes no question, evidence, credentials, URL, upstream message,
 or traceback. The browser still receives the generic unavailable message. After
