@@ -19,7 +19,7 @@ PAGE = """<!doctype html>
     section { background: white; border: 1px solid #cbd5df; border-radius: 8px;
       padding: 20px; margin: 20px 0; }
     h1, h2, h3, h4 { line-height: 1.25; }
-    .app-overview { max-width: 76ch; font-size: 1.05rem; }
+    .app-overview { max-width: 76ch; font-size: 1.2rem; }
     h2 { font-size: 1.25rem; margin-top: 0; }
     .section-heading { display: flex; justify-content: space-between;
       align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -110,16 +110,15 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=8">
-  <script src="/static/onboarding.js?v=18" type="module"></script>
+  <script src="/static/onboarding.js?v=19" type="module"></script>
 </head>
 <body data-demo-role="manager">
 <main>
   <h1>Onboard HQ</h1>
-  <p class="app-overview">Track each provider's requirements, progress, deadlines, and proposed start date
-    in one place. Turn administrative updates into suggested checklist changes for Manager review,
-    and ask AI about saved progress and approved licensing guidance.</p>
-  <p class="notice"><strong>Prototype:</strong> Use fictional providers and synthetic updates only. Updates,
-    suggestions, and change history are saved. Only a manager can save checklist changes.</p>
+  <p class="app-overview"><strong>How it works:</strong> Track each newly hired provider's requirements,
+    progress, deadlines, and proposed start date in one place. Turn administrative updates into
+    suggested checklist changes for Manager review, and ask AI about saved progress and licensing guidance.</p>
+  <p class="notice"><strong>Prototype mode:</strong> All providers are fictional. Only manager mode can save checklist changes.</p>
   <section aria-labelledby="role-heading">
     <h2 id="role-heading">Demo role</h2>
     <label for="demo-role">Simulated role</label>
@@ -285,13 +284,18 @@ PAGE = """<!doctype html>
       <p id="ask-scope" class="knowledge-context"></p>
       <form id="ask-form">
         <label for="ask-question">What would you like to know?</label>
-        <textarea id="ask-question" maxlength="2000" rows="3" required autofocus
+        <textarea id="ask-question" maxlength="2000" rows="3" required autofocus enterkeyhint="send"
+          aria-describedby="ask-keyboard-help"
           placeholder="Ask about onboarding progress or licensing requirements"></textarea>
+        <p id="ask-keyboard-help" class="knowledge-muted">Press Return to ask. Shift+Return adds a new line.</p>
         <button id="ask-submit" class="primary" type="submit">Ask question</button>
         <div class="knowledge-examples" role="group" aria-label="Suggested questions">
           <button type="button">Where are we with this person's onboarding?</button>
           <button type="button">Is anyone holding up onboarding?</button>
           <button type="button">Which DEA forms are used?</button>
+          <button type="button">How many CE credits does a dentist need each year?</button>
+          <button type="button">Which requirements are overdue?</button>
+          <button type="button">What do I need before applying for DEA?</button>
         </div>
       </form>
       <div class="ask-feedback">

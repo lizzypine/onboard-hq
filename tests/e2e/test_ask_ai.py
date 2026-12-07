@@ -61,9 +61,16 @@ def test_ask_modal_keyboard_focus_and_suggestions(page, app_server):
     expect(dialog).to_contain_text("Hawaii")
     posts = []
     page.on("request", lambda req: posts.append(req) if req.method == "POST" else None)
-    dialog.get_by_role("button", name="Which DEA forms are used?").click()
-    expect(question).to_have_value("Which DEA forms are used?")
-    expect(question).to_be_focused()
+    for wording in (
+        "How many CE credits does a dentist need each year?",
+        "Which requirements are overdue?",
+        "What do I need before applying for DEA?",
+        "Which DEA forms are used?",
+    ):
+        dialog.get_by_role("button", name=wording, exact=True).click()
+        expect(question).to_have_value(wording)
+        expect(question).to_be_focused()
+        assert posts == []
     for _ in range(8):
         page.keyboard.press("Tab")
         assert page.evaluate(
