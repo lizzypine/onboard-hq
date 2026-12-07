@@ -10,6 +10,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   const trigger = byId("open-ask");
   const dialog = byId("ask-dialog");
   const question = byId("ask-question");
+  const form = byId("ask-form");
   const status = byId("ask-status");
   const answer = byId("ask-answer");
   const send = byId("ask-submit");
@@ -37,7 +38,7 @@ export function setupAskAI({api, getProvider, getRole}) {
     syncControls();
   }
 
-  byId("ask-form").addEventListener("submit", async event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     const context = view;
     const wording = question.value.trim();
@@ -112,6 +113,12 @@ export function setupAskAI({api, getProvider, getRole}) {
     clearQuestion(context);
   });
   question.addEventListener("input", syncControls);
+  question.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+        || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat && !send.disabled) form.requestSubmit(send);
+  });
   for (const example of dialog.querySelectorAll(".knowledge-examples button")) {
     example.addEventListener("click", () => { question.value = example.textContent; syncControls(); question.focus(); });
   }

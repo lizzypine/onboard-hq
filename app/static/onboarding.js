@@ -7,7 +7,7 @@ import {setupRequirementHistory} from "./requirement-history.js?v=8";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
-import {setupAskAI} from "./ask-ai.js?v=4";
+import {setupAskAI} from "./ask-ai.js?v=5";
 import {setupKnowledgeManager} from "./knowledge-manager.js?v=2";
 import {setupComments} from "./comments.js?v=3";
 import {setupSavedReviews} from "./saved-reviews.js";
