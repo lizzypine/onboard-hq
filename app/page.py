@@ -19,6 +19,7 @@ PAGE = """<!doctype html>
     section { background: white; border: 1px solid #cbd5df; border-radius: 8px;
       padding: 20px; margin: 20px 0; }
     h1, h2, h3, h4 { line-height: 1.25; }
+    .app-overview { max-width: 76ch; font-size: 1.05rem; }
     h2 { font-size: 1.25rem; margin-top: 0; }
     .section-heading { display: flex; justify-content: space-between;
       align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -106,7 +107,7 @@ PAGE = """<!doctype html>
       .monitoring-counts { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
-  <link rel="stylesheet" href="/static/knowledge.css?v=3">
+  <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=8">
   <script src="/static/onboarding.js?v=18" type="module"></script>
@@ -114,7 +115,9 @@ PAGE = """<!doctype html>
 <body data-demo-role="manager">
 <main>
   <h1>Onboard HQ</h1>
-  <p>Provider onboarding dashboard</p>
+  <p class="app-overview">Track each provider's requirements, progress, deadlines, and proposed start date
+    in one place. Turn administrative updates into suggested checklist changes for Manager review,
+    and ask AI about saved progress and approved licensing guidance.</p>
   <p class="notice"><strong>Prototype:</strong> Use fictional providers and synthetic updates only. Updates,
     suggestions, and change history are saved. Only a manager can save checklist changes.</p>
   <section aria-labelledby="role-heading">
