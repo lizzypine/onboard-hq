@@ -199,9 +199,11 @@ PAGE = """<!doctype html>
   <section aria-labelledby="update-heading">
     <h2 id="update-heading">3. Updates</h2>
     <p id="update-help">Enter free text about any part of this candidate's onboarding status. Items will be reviewed for updates.</p>
+    <p id="update-example" class="notice"><strong>Example (fictional):</strong> “The offer letter was signed.
+      Drug screening is scheduled for January 12, 2027. Insurance credentialing is still pending.”</p>
     <form id="update-form" action="/updates/analyze" method="post">
       <label for="update-text">Original update</label>
-      <textarea id="update-text" required aria-describedby="update-help" placeholder="Enter an onboarding update"></textarea>
+      <textarea id="update-text" required aria-describedby="update-help update-example" placeholder="Enter an onboarding update"></textarea>
       <div class="actions"><button class="primary" id="submit-update" type="submit" disabled>Analyze update</button></div>
     </form>
     <p id="request-status" role="status" aria-live="polite">Loading saved data…</p>
