@@ -3,7 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.requirement_ui import expand_history
+from tests.e2e.requirement_ui import expand_history, open_all_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
     editor,
@@ -135,7 +135,7 @@ def test_history_edit_visibility_respects_role_archive_and_exact_selection(
     expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_hidden()
     page.keyboard.press("Escape")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
-    page.get_by_role("button", name="All update history", exact=True).click()
+    open_all_history(page)
     expect(dialog.get_by_role("button", name="Edit", exact=True)).to_be_hidden()
     requirement = next(
         r for r in seeded_provider.requirements if r.name == "Drug screening"

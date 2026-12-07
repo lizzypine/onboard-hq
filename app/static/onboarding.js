@@ -1,9 +1,9 @@
 "use strict";
 
-import {renderReviewControls} from "./review.js?v=6";
+import {renderReviewControls} from "./review.js?v=7";
 import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
 import {setupChecklist} from "./checklist.js?v=16";
-import {setupRequirementHistory} from "./requirement-history.js?v=8";
+import {setupRequirementHistory} from "./requirement-history.js?v=9";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
 import {setupDateHelp} from "./date-help.js?v=4";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
@@ -21,6 +21,7 @@ const roleSelect = document.getElementById("demo-role");
 const submitButton = document.getElementById("submit-update");
 const refreshButton = document.getElementById("refresh-data");
 const updateText = document.getElementById("update-text");
+const updateForm = document.getElementById("update-form");
 const status = document.getElementById("request-status");
 const pendingDetails = new Map();
 let pendingCards = new Map();
@@ -81,8 +82,6 @@ function setBusy(value) {
 function renderMonitoring() {
   const summary = document.getElementById("monitoring-summary");
   summary.hidden = !state.monitoring;
-  const asOf = document.getElementById("monitoring-as-of");
-  asOf.textContent = state.monitoring ? "As of " + state.monitoring.as_of_date + " · Hawaii (" + state.monitoring.time_zone + ")" : "";
   for (const key of ["finished", "remaining", "overdue", "needs_review"]) {
     document.getElementById("count-" + key).textContent = state.monitoring ? state.monitoring.counts[key] : "";
   }
@@ -157,7 +156,9 @@ function renderPendingReviews() {
       renderPendingSuggestion(suggestion, update, previous.get(suggestion.id));
     }
   }
-  document.getElementById("pending-suggestions").textContent = pending + " pending suggestion" + (pending === 1 ? "" : "s");
+  const summary = document.getElementById("pending-suggestions");
+  summary.hidden = pending === 0;
+  summary.textContent = pending ? pending + " pending suggestion" + (pending === 1 ? "" : "s") : "";
 }
 
 async function loadState() {
@@ -232,9 +233,9 @@ function resetUpdateDraft() {
   state.pending = null;
 }
 
-document.getElementById("update-form").addEventListener("submit", async event => {
+updateForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (state.busy || !state.provider || state.provider.archived_at) return;
+  if (state.busy || !state.provider || state.provider.archived_at || !updateText.value.trim()) return;
   const bodyText = updateText.value;
   const revision = updateRevision;
   lastConfirmedUpdate = null;
@@ -255,7 +256,7 @@ document.getElementById("update-form").addEventListener("submit", async event =>
     const hasPending = state.history.some(update => update.id === analyzed.id && update.processing_state === "completed" && update.suggestions.some(s => !s.decision));
     status.textContent = hasPending
       ? "Update and suggestions saved. Review pending suggestions beneath their requirements in the Onboarding checklist."
-      : "Update saved. No pending suggestions from this update. Open All update history in the Onboarding checklist for the saved result and any warnings.";
+      : "Update saved. No pending suggestions from this update. Open a requirement, then choose Update history for all requirements for the saved result and any warnings.";
   } catch (error) {
     if (error.savedUpdateId) state.pending = null;
     if (!saved) {
@@ -263,6 +264,13 @@ document.getElementById("update-form").addEventListener("submit", async event =>
     }
     status.textContent = saved ? "Update saved, but the view could not refresh. Select Refresh data to load the saved update." : error.message;
   } finally { setBusy(false); }
+});
+
+updateText.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+      || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat && !submitButton.disabled && updateText.value.trim()) updateForm.requestSubmit(submitButton);
 });
 
 updateText.addEventListener("input", () => {
@@ -325,7 +333,7 @@ function leaveRequirement(requirementId, closing = false) {
 }
 
 requirementHistory = setupRequirementHistory({dialog: document.getElementById("history-dialog"),
-  trigger: document.getElementById("open-history"),
+  trigger: document.getElementById("open-history"), fallbackFocus: providerSelect,
   onEdit: (id, options) => checklist.startEdit(id, options),
   onEditorView: (id, host) => checklist.setEditorHost(id, host),
   onRetry: () => checklist.retrySave(), onRefresh: async () => {

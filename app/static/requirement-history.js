@@ -3,7 +3,7 @@
 import {historyEvents} from "./history-events.js?v=2";
 import {renderHistoryEntry} from "./history-render.js?v=4";
 
-export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onEditorView, onRetry,
+export function setupRequirementHistory({dialog, trigger, fallbackFocus, onRefresh, onEdit, onEditorView, onRetry,
   onComment, onCommentView, onCommentRetry, canSelect = () => true, onBeforeClose = () => true}) {
   const filter = dialog.querySelector("#history-requirement");
   const context = dialog.querySelector("#history-context");
@@ -53,9 +53,9 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   }
 
   function focusOpener(source, requirementId) {
-    const target = source?.isConnected ? source : requirementId === null ? trigger
+    const target = source?.isConnected && !dialog.contains(source) ? source : requirementId === null ? fallbackFocus
       : document.querySelector('.requirement-row[data-requirement-id="' + requirementId + '"] .requirement-history-trigger');
-    (target || trigger).focus();
+    (target || fallbackFocus).focus();
   }
 
   function syncControls() {
@@ -68,7 +68,7 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   function draw() {
     const requirement = provider.requirements.find(item => item.id === selectedId);
     title.textContent = requirement ? "Edit requirement" : "Update history";
-    dialog.querySelector("#history-section-heading").textContent = requirement ? "Update history" : "Saved activity";
+    dialog.querySelector("#history-section-heading").textContent = requirement ? "Update history for this requirement" : "Saved activity";
     context.textContent = provider.name + (provider.archived_at ? " · Archived" : "");
     current.replaceChildren();
     current.hidden = !requirement;
@@ -94,13 +94,14 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
   }
 
   function resetHistoryDisclosure() {
+    trigger.hidden = selectedId === null;
     disclosure.querySelector("summary").hidden = selectedId === null;
     dialog.querySelector("#history-global-heading").hidden = selectedId !== null;
     dialog.querySelector("#history-section").setAttribute("aria-labelledby", selectedId === null ? "history-global-heading" : "history-section-heading");
     disclosure.open = selectedId === null;
   }
 
-  function open(requirementId = null, source = trigger) {
+  function open(requirementId = null, source = fallbackFocus) {
     if (!provider || busy || (requirementId !== null && !provider.requirements.some(item => item.id === requirementId))) return;
     navigating = true;
     try { if (!canSelect(provider.id, requirementId)) return; } finally { navigating = false; }
@@ -124,7 +125,9 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     } finally { navigating = false; }
   }
 
-  trigger.addEventListener("click", () => open());
+  trigger.addEventListener("click", () => {
+    if (selectRequirement(null)) filter.focus();
+  });
   dialog.querySelectorAll("[data-close-history]").forEach(button => button.addEventListener("click", requestClose));
   dialog.addEventListener("cancel", event => { event.preventDefault(); requestClose(); });
   let backdropStart = false, backdropClick = false;
@@ -169,17 +172,20 @@ export function setupRequirementHistory({dialog, trigger, onRefresh, onEdit, onE
     }
     opener = null;
   });
-  filter.addEventListener("change", () => {
-    const nextId = filter.value === "" ? null : Number(filter.value);
+  function selectRequirement(nextId) {
+    if (busy || !provider || !dialog.open) return false;
     navigating = true;
     try {
-      if (!canSelect(provider.id, nextId)) { filter.value = selectedId === null ? "" : String(selectedId); return; }
+      if (!canSelect(provider.id, nextId)) { filter.value = selectedId === null ? "" : String(selectedId); return false; }
     } finally { navigating = false; }
     selectedId = nextId;
+    filter.value = nextId === null ? "" : String(nextId);
     draw();
     resetHistoryDisclosure();
     syncEditor();
-  });
+    return true;
+  }
+  filter.addEventListener("change", () => selectRequirement(filter.value === "" ? null : Number(filter.value)));
   edit.addEventListener("click", () => onEdit(selectedId));
   retry.addEventListener("click", onRetry);
   addComment.addEventListener("click", () => onComment(selectedId));

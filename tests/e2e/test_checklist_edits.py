@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.database import configured_test_url
-from tests.e2e.requirement_ui import close_requirement, expand_history
+from tests.e2e.requirement_ui import close_requirement, expand_history, open_all_history
 from tests.test_checklist_edits import edit_body, endpoint
 
 MANAGER = {"X-Demo-Role": "manager"}
@@ -41,10 +41,8 @@ def history(page):
 
 
 def open_history(page):
-    if not history(page).evaluate("e => e.open"):
-        page.get_by_role("button", name="All update history", exact=True).click()
+    open_all_history(page)
     expect(history(page)).to_be_visible()
-    history(page).get_by_label("Requirement", exact=True).select_option("")
     expand_history(history(page))
 
 
@@ -102,7 +100,9 @@ def test_history_defaults_pending_counts_and_provider_switch(
     expect(page.locator("#pending-suggestions")).to_contain_text("1 pending suggestion")
     expect(history(page)).to_be_hidden()
     expect(page.locator("#request-status")).to_contain_text("Onboarding checklist")
-    page.get_by_role("button", name="All update history", exact=True).focus()
+    row(page).get_by_role("button", name="Drug screening", exact=True).focus()
+    page.keyboard.press("Enter")
+    history(page).get_by_role("button", name="Update history for all requirements", exact=True).focus()
     page.keyboard.press("Enter")
     expect(
         history(page).get_by_role("article", name="Proposal: Drug screening")
@@ -113,9 +113,7 @@ def test_history_defaults_pending_counts_and_provider_switch(
     page.keyboard.press("Escape")
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     page.get_by_role("button", name="Approve", exact=True).click()
-    expect(page.locator("#pending-suggestions")).to_contain_text(
-        "0 pending suggestions"
-    )
+    expect(page.locator("#pending-suggestions")).to_be_hidden()
     expect(history(page)).to_be_hidden()
     open_history(page)
     expect(

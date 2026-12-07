@@ -142,7 +142,7 @@ def test_unknown_past_status_is_visible_and_text_safe(
         (None, "Outstanding"),
     ],
 )
-def test_due_today_and_date_label_use_server_day(
+def test_due_today_uses_server_day(
     page, app_server, seeded_provider, deadline, label
 ):
     # At this instant both UTC and Tokyo are on Nov 12; Hawaii is still Nov 11.
@@ -151,9 +151,6 @@ def test_due_today_and_date_label_use_server_day(
     set_drug(seeded_provider, "Scheduled", deadline)
     page.goto(app_server.url)
     expect(indicator(page)).to_have_text(label)
-    expect(
-        page.get_by_text("As of 2026-11-11 · Hawaii (Pacific/Honolulu)", exact=True)
-    ).to_be_visible()
     counts(page)
 
 
@@ -233,9 +230,6 @@ def test_monitoring_refresh_uses_new_server_date(page, app_server):
     app_server.as_of = date(2026, 11, 19)
     app_server.restart()
     page.get_by_role("button", name="Refresh data", exact=True).click()
-    expect(
-        page.get_by_text("As of 2026-11-19 · Hawaii (Pacific/Honolulu)", exact=True)
-    ).to_be_visible()
     expect(indicator(page)).to_have_text("Overdue")
     counts(page, overdue=2)
 

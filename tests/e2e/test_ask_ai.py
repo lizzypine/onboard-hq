@@ -14,6 +14,7 @@ from tests.e2e.knowledge_data import (
     import_official,
     publish_source,
 )
+from tests.e2e.requirement_ui import open_all_history
 from tests.e2e.test_provider_creation import fill_form, save_form
 
 RENEWAL_QUESTION = "When does renewal apply?"
@@ -184,7 +185,7 @@ def test_citation_source_survives_withdrawal_but_answer_clears_on_reload(
         == "withdrawn"
     )
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="All update history", exact=True).click()
+    open_all_history(page)
     expect(page.locator("#history-entries")).to_have_text("No saved updates yet.")
     assert (
         page.request.get(app_server.url + f"/providers/{seeded_provider.id}").json()
