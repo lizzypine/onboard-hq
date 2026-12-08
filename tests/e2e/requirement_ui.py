@@ -3,8 +3,8 @@
 
 def expand_history(dialog):
     section = dialog.locator("#history-disclosure")
-    if not section.evaluate("node => node.open"):
-        section.locator("summary").click()
+    if not section.is_visible():
+        dialog.get_by_role("button", name="View requirement activity", exact=True).click()
 
 
 def close_requirement(page, *, discard=False):

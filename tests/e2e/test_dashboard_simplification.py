@@ -20,14 +20,14 @@ def test_requirement_editor_and_collapsed_history(page, app_server):
     expect(dialog.get_by_label("Checklist status", exact=True)).to_be_editable()
     expect(dialog.get_by_label("Checklist status", exact=True)).to_be_focused()
     disclosure = dialog.locator("#history-disclosure")
-    expect(disclosure).not_to_have_attribute("open", "")
+    expect(disclosure).to_be_hidden()
     expect(dialog.locator("#history-entries")).to_be_hidden()
-    disclosure.locator("summary").focus()
+    dialog.get_by_role("button", name="View requirement activity", exact=True).focus()
     page.keyboard.press("Enter")
     expect(dialog.locator("#history-entries")).to_be_visible()
     page.keyboard.press("Escape")
     row(page).get_by_role("button", name="Drug screening", exact=True).click()
-    expect(disclosure).not_to_have_attribute("open", "")
+    expect(disclosure).to_be_hidden()
     page.keyboard.press("Escape")
     open_all_history(page)
     expect(dialog.locator("#history-entries")).to_be_visible()
@@ -89,13 +89,13 @@ def test_question_is_cleared_on_close_and_late_answer_cannot_reappear(page, app_
     expect(dialog.get_by_text("Supported answer", exact=True)).to_be_visible()
 
 
-def test_collapsed_history_summary_wraps_keyboard_focus_inside_dialog(page, app_server):
+def test_activity_buttons_wrap_keyboard_focus_inside_dialog(page, app_server):
     load(page, app_server)
     page.get_by_label("Simulated role", exact=True).select_option("manager")
     row(page).get_by_role("button", name="Drug screening", exact=True).click()
     dialog = page.locator("#history-dialog")
-    summary = dialog.locator("#history-disclosure > summary")
-    summary.focus()
+    toggle = dialog.get_by_role("button", name="View requirement activity", exact=True)
+    toggle.focus()
     page.keyboard.press("Tab")
     all_history = dialog.get_by_role("button", name="View all activity", exact=True)
     expect(all_history).to_be_focused()
@@ -104,7 +104,7 @@ def test_collapsed_history_summary_wraps_keyboard_focus_inside_dialog(page, app_
     page.keyboard.press("Shift+Tab")
     expect(all_history).to_be_focused()
     page.keyboard.press("Shift+Tab")
-    expect(summary).to_be_focused()
+    expect(toggle).to_be_focused()
 
 
 @pytest.mark.parametrize("scope", ["onboarding", "licensing"])

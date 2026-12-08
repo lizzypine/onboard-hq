@@ -112,8 +112,8 @@ PAGE = """<!doctype html>
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
-  <link rel="stylesheet" href="/static/history.css?v=8">
-  <script src="/static/onboarding.js?v=21" type="module"></script>
+  <link rel="stylesheet" href="/static/history.css?v=9">
+  <script src="/static/onboarding.js?v=22" type="module"></script>
 </head>
 <body data-demo-role="manager">
 <main>
@@ -237,14 +237,19 @@ PAGE = """<!doctype html>
       <p id="history-comment-status" role="status" aria-live="polite"></p>
       <div id="history-comment-editor"></div>
       <section id="history-section" aria-labelledby="history-section-heading">
+        <h3 id="history-section-heading">Activity</h3>
         <h3 id="history-global-heading" hidden>Saved activity</h3>
-        <details id="history-disclosure">
-        <summary><h3 id="history-section-heading">View requirement activity</h3></summary>
-        <div class="history-section-title"><button type="button" id="refresh-history">Refresh history</button></div>
-        <p id="history-status" role="status" aria-live="polite"></p>
-        <div id="history-entries"></div>
-        </details>
-        <div class="actions"><button id="open-history" type="button" disabled>View all activity</button></div>
+        <p id="history-activity-help">Review saved changes, comments and update decisions.</p>
+        <div id="history-activity-actions" class="history-activity-actions" role="group" aria-label="Activity views">
+          <button id="toggle-requirement-activity" type="button" aria-expanded="false"
+            aria-controls="history-disclosure" aria-describedby="history-activity-help" disabled>View requirement activity</button>
+          <button id="open-history" type="button" disabled>View all activity</button>
+        </div>
+        <div id="history-disclosure" hidden>
+          <div class="history-section-title"><button type="button" id="refresh-history">Refresh history</button></div>
+          <p id="history-status" role="status" aria-live="polite"></p>
+          <div id="history-entries"></div>
+        </div>
       </section>
     </div>
     <footer><button type="button" data-close-history>Close</button></footer>

@@ -51,7 +51,24 @@
   .history-section-title { flex-wrap: wrap; }
 }
 
-#history-disclosure > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
-#history-disclosure > summary h3 { display: inline; font-size: 1rem; }
-#history-disclosure > summary:focus-visible { outline: 2px solid #237d9e; outline-offset: 4px; }
 #history-section .history-section-title { margin-top: 14px; justify-content: flex-end; }
+
+#history-section > h3 { margin: 0; font-size: 1.05rem; }
+#history-activity-help { margin: 6px 0 16px; color: #526675; font-size: .9rem; }
+.history-activity-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 560px; gap: 12px; }
+.history-activity-actions button { min-height: 44px; padding: 10px 16px;
+  font-weight: 600; font-size: .9rem; line-height: 1.4; }
+#toggle-requirement-activity { background: #205B73; border-color: #205B73; color: white; }
+#toggle-requirement-activity:hover:not(:disabled),
+#toggle-requirement-activity[aria-expanded="true"] { background: #17485d; border-color: #17485d; }
+#open-history { background: #f1f5f8; color: #344D5E; border-color: #bdccd6; }
+#open-history:hover:not(:disabled) { background: #e4edf3; }
+#history-edit-status:not(:empty), #history-comment-status:not(:empty) {
+  margin: 0 0 16px; padding: 12px 14px; border: 1px solid #bdd8e4;
+  border-radius: 8px; background: #edf6fa; color: #244b60; font-size: .9rem; }
+#history-editor .checklist-edit-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+@media (max-width: 600px) {
+  .history-activity-actions { grid-template-columns: 1fr; max-width: none; }
+  #history-editor .checklist-edit-grid { grid-template-columns: 1fr; }
+}
