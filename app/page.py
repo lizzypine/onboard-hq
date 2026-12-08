@@ -20,6 +20,11 @@ PAGE = """<!doctype html>
       padding: 20px; margin: 20px 0; }
     h1, h2, h3, h4 { line-height: 1.25; }
     .app-overview { max-width: 76ch; font-size: 1.2rem; }
+    .startup-notice { margin: 20px 0; padding: 16px 18px; border: 1px solid #bfd8e8;
+      border-left: 5px solid #2a77a0; border-radius: 8px; background: #eef6ff; color: #174e78; }
+    .startup-notice p { margin: 0; }
+    .startup-notice p + p { margin-top: 6px; }
+    .startup-notice-title { font-size: 1.05rem; font-weight: 700; }
     h2 { font-size: 1.25rem; margin-top: 0; }
     .section-heading { display: flex; justify-content: space-between;
       align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -121,6 +126,12 @@ PAGE = """<!doctype html>
   <p class="app-overview"><strong>How it works:</strong> Track each newly hired provider's requirements,
     progress, deadlines, and proposed start date in one place. Turn administrative updates into
     suggested checklist changes for Manager review, and ask AI about saved progress and licensing guidance.</p>
+  <aside class="startup-notice" aria-labelledby="startup-notice-heading">
+    <p id="startup-notice-heading" class="startup-notice-title">The first load may take a moment</p>
+    <p>This prototype uses a free database that pauses when it’s not in use. After a break,
+      loading may take a little longer while it wakes up. Please wait while the app loads.
+      If you see <strong>“Saved data is unavailable,”</strong> select <strong>Refresh data</strong> to try again.</p>
+  </aside>
   <p class="notice"><strong>Prototype mode:</strong> All providers are fictional. Only manager mode can save checklist changes.</p>
   <section aria-labelledby="role-heading">
     <h2 id="role-heading">Demo role</h2>
