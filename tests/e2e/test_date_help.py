@@ -84,3 +84,24 @@ def test_expected_date_wording_and_help_in_editor_review_and_history(page, app_s
         card.get_by_role("button", name="About expected completion date")
     ).to_be_visible()
     expect(row(page)).to_contain_text("2026-12-10")
+
+
+@pytest.mark.parametrize("initial_width,new_width", [(1280, 390), (390, 1280)])
+def test_layout_breakpoint_dismisses_help_when_its_trigger_becomes_hidden(
+    page, app_server, initial_width, new_width
+):
+    page.set_viewport_size({"width": initial_width, "height": 844})
+    page.goto(app_server.url)
+    button = page.get_by_role("button", name="About expected completion date").first
+    trigger = button.element_handle()
+    button.click()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_be_visible()
+    page.set_viewport_size({"width": new_width, "height": 844})
+    assert not trigger.is_visible()
+    expect(tooltip).to_be_hidden()
+    visible = page.get_by_role("button", name="About expected completion date").first
+    visible.click()
+    expect(tooltip).to_be_visible()
+    box = tooltip.bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= new_width

@@ -1,11 +1,11 @@
 "use strict";
 
-import {renderReviewControls} from "./review.js?v=7";
-import {providerLabel, setupProviderCreation} from "./providers.js?v=5";
-import {setupChecklist} from "./checklist.js?v=16";
+import {renderReviewControls} from "./review.js?v=8";
+import {providerLabel, setupProviderCreation} from "./providers.js?v=6";
+import {setupChecklist} from "./checklist.js?v=17";
 import {setupRequirementHistory} from "./requirement-history.js?v=11";
 import {renderUpdateEvidence, renderSuggestionEvidence} from "./history-render.js?v=4";
-import {setupDateHelp} from "./date-help.js?v=4";
+import {setupDateHelp} from "./date-help.js?v=5";
 import {setupProviderLifecycle} from "./provider-lifecycle.js?v=2";
 import {setupAskAI} from "./ask-ai.js?v=5";
 import {setupKnowledgeManager} from "./knowledge-manager.js?v=2";

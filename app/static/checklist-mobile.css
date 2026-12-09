@@ -1,0 +1,54 @@
+.mobile-checklist-label, .checklist-mobile-help { display: none; }
+
+@media (max-width: 850px) {
+  #checklist-scroll { overflow: visible; }
+  #checklist-scroll .checklist-mobile-help { display: block; margin: 8px 0 12px;
+    color: #526675; font-size: .875rem; }
+  #onboarding-checklist, #checklist-scroll .review-table { display: block;
+    position: relative; min-width: 0; width: 100%; border-collapse: separate; border-spacing: 0; }
+  #onboarding-checklist > thead, #checklist-scroll .review-table > thead {
+    position: absolute; left: 0; top: 0; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #onboarding-checklist > thead .date-help,
+  #checklist-scroll .review-table > thead .date-help { display: none; }
+  #requirements, #checklist-scroll .review-table > tbody { display: block; width: 100%; }
+  #requirements > tr[hidden] { display: none !important; }
+  #requirements > .requirement-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px; margin: 0 0 14px; padding: 14px;
+    border: 1px solid #bdcfd9; border-radius: 8px; }
+  #requirements > .requirement-row > td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  #requirements > .requirement-row.editing { background: #C5E0EF; }
+  #requirements > .requirement-row.requirement-clickable:not(.editing):focus-within { background: #DCECF5; }
+  @media (hover: hover) {
+    #requirements > .requirement-row.requirement-clickable:not(.editing):hover { background: #DCECF5; }
+  }
+  #requirements > .requirement-row > td:first-child,
+  #requirements > .requirement-row > td:nth-child(2),
+  #requirements > .requirement-row > td:nth-child(5) { grid-column: 1 / -1; }
+  #requirements > .requirement-row > td:nth-child(2),
+  #requirements > .requirement-row > td:nth-child(5) { display: flex;
+    flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  #requirements .requirement-history-trigger { min-height: 44px; font-size: 1.05rem;
+    line-height: 1.4; overflow-wrap: anywhere; }
+  #requirements .mobile-checklist-label { display: flex; align-items: center; gap: 6px;
+    margin-bottom: 4px; color: #526675; font-size: .8rem; font-weight: 600; line-height: 1.4; }
+  #requirements > .requirement-row > td:nth-child(2) > .mobile-checklist-label,
+  #requirements > .requirement-row > td:nth-child(5) > .mobile-checklist-label { margin: 0; }
+  #requirements .checklist-value { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #requirements > .requirement-row > td:nth-child(2) > .checklist-value,
+  #requirements > .requirement-row > td:nth-child(5) > .checklist-value { flex: 0 1 auto; }
+  #requirements .status-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  #requirements > .requirement-suggestions, #requirements > .requirement-editor { display: block;
+    width: 100%; margin-bottom: 14px; }
+  #requirements > .requirement-suggestions > td, #requirements > .requirement-editor > td {
+    display: block; width: 100%; min-width: 0; padding: 12px; }
+  #requirements .requirement-suggestion-content, #requirements .requirement-editor .checklist-fields {
+    width: 100%; max-width: 100%; }
+  #checklist-scroll .review-fields { min-width: 0; padding: 12px; }
+  #checklist-scroll .review-table > tbody > tr { display: block; }
+  #checklist-scroll .review-table > tbody > tr > td { display: block; width: 100%;
+    min-width: 0; padding: 12px 8px; }
+  #checklist-scroll .review-table > tbody > tr > td:first-child { font-weight: 600; }
+  #checklist-scroll .review-table select, #checklist-scroll .review-table input {
+    min-width: 0; max-width: 100%; width: 100%; }
+}

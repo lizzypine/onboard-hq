@@ -173,8 +173,8 @@ def test_manager_saves_three_fields_and_history_survives_restart(
     group.get_by_label("Deadline", exact=True).fill("")
     save_editor(page, group)
     close_requirement(page)
-    expect(row(page).get_by_role("cell").nth(2)).to_have_text("Not set")
-    expect(row(page).get_by_role("cell").nth(3)).to_have_text("Not set")
+    expect(row(page).get_by_role("cell").nth(2).locator(".checklist-value")).to_have_text("Not set")
+    expect(row(page).get_by_role("cell").nth(3).locator(".checklist-value")).to_have_text("Not set")
     assert len(read_edits(page, app_server, seeded_provider.id)) == 2
 
 
@@ -342,7 +342,7 @@ def test_deadline_only_save_stales_suggestion_and_updates_monitoring(page, app_s
     group.get_by_label("Deadline", exact=True).fill("2026-11-10")
     save_editor(page, group)
     close_requirement(page)
-    expect(row(page).get_by_role("cell").nth(4)).to_have_text("Overdue")
+    expect(row(page).get_by_role("cell").nth(4).locator(".checklist-value")).to_have_text("Overdue")
     card = page.get_by_role("article", name="Drug screening", exact=True)
     expect(card.get_by_role("button", name="Approve", exact=True)).to_be_disabled()
     expect(card).to_contain_text("checklist changed")

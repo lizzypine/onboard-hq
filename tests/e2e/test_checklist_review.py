@@ -62,7 +62,7 @@ def test_review_row_highlights_proposed_status_and_keeps_evidence(
     changed(status)
     changed(field_cell(table, "date"), False)
     expect(table.get_by_role("cell").first).to_have_text("Drug screening")
-    expect(table.get_by_role("cell").last).to_have_text("Not set")
+    expect(table.get_by_role("cell").last.locator(".review-deadline-value")).to_have_text("Not set")
     expect(table.locator("input")).to_have_count(1)
     expect(
         table.get_by_role("combobox", name="Reviewed status", exact=True)
@@ -206,14 +206,14 @@ def test_review_row_is_keyboard_accessible_and_fits_narrow_screen(
     scroll = drug_card(page).get_by_role(
         "region", name="Scrollable manager decision", exact=True
     )
-    assert scroll.evaluate("e => e.scrollWidth > e.clientWidth")
+    assert scroll.evaluate("e => e.scrollWidth <= e.clientWidth")
     scroll.focus()
+    page.keyboard.press("Tab")
+    expect(table.get_by_label("Reviewed status", exact=True)).to_be_focused()
     page.keyboard.press("Tab")
     expect(
         table.get_by_role("button", name="About expected completion date")
     ).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(table.get_by_label("Reviewed status", exact=True)).to_be_focused()
     page.keyboard.press("Tab")
     expect(table.get_by_label("Reviewed date", exact=True)).to_be_focused()
     approve = drug_card(page).get_by_role("button", name="Approve", exact=True)

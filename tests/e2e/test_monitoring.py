@@ -54,6 +54,7 @@ def indicator(page, name="Drug screening"):
         .filter(has_text=name)
         .get_by_role("cell")
         .nth(4)
+        .locator(".checklist-value")
     )
 
 
