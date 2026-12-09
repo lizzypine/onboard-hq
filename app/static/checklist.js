@@ -1,8 +1,9 @@
 "use strict";
 
 import {statusBadge} from "./statuses.js?v=2";
-import {createChecklistEditor} from "./checklist-editor.js?v=1";
+import {createChecklistEditor} from "./checklist-editor.js?v=2";
 import {orderChecklist} from "./checklist-order.js";
+import {addMobileCellLabel} from "./checklist-labels.js?v=1";
 import {inspectLegacyAttempt, legacyAttemptKey, recoverLegacyAttempt} from "./checklist-recovery.js?v=2";
 
 const pendingKey = "onboard-hq:pending-checklist-edit:v2";
@@ -13,6 +14,15 @@ function text(parent, tag, value, className = "") {
   node.className = className;
   parent.append(node);
   return node;
+}
+
+function savedCell(row, label, value, className = "") {
+  const cell = text(row, "td", "", className);
+  addMobileCellLabel(cell, label);
+  const content = text(cell, "span", "", "checklist-value");
+  if (value instanceof Node) content.append(value);
+  else content.textContent = value;
+  return cell;
 }
 
 function restoreAttempt() {
@@ -205,8 +215,10 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
 
   function renderEditor(row, requirement, choices) {
     editorRow = text(body, "tr", "", "requirement-editor");
+    editorRow.setAttribute("role", "row");
     row.after(editorRow);
     const cell = text(editorRow, "td", "");
+    cell.setAttribute("role", "cell");
     cell.colSpan = 5;
     editorCell = cell;
     editor = createChecklistEditor({requirement, choices, draft, onNewStatusChoice,
@@ -249,10 +261,12 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     const detailsRow = existing || document.createElement("tr");
     if (!existing) {
       detailsRow.className = "requirement-suggestions";
+      detailsRow.setAttribute("role", "row");
       detailsRow.dataset.requirementId = requirement.id;
       anchor.after(detailsRow);
     }
     const cell = detailsRow.firstElementChild || text(detailsRow, "td", "");
+    cell.setAttribute("role", "cell");
     cell.colSpan = 5;
     if (cell.firstElementChild !== details) cell.replaceChildren(details);
   }
@@ -270,6 +284,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
     const catalog = new Map(options.map(row => [row.requirement_id, row]));
     orderChecklist(provider.requirements).forEach((requirement, index) => {
       const row = text(body, "tr", "", "requirement-row " + (index % 2 ? "stripe-even" : "stripe-odd"));
+      row.setAttribute("role", "row");
       row.dataset.requirementId = requirement.id;
       row.classList.toggle("editing", editId === requirement.id);
       const name = text(row, "td", "");
@@ -288,12 +303,17 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       });
       if (requirement.checklist_template_id === null) text(name, "span", "Additional · this provider only", "provider-additional-label");
       if (editId === requirement.id) text(name, "span", "Editing", "editing-label");
-      text(row, "td", "").append(statusBadge(requirement.status, catalog.get(requirement.id)?.status_tone));
-      text(row, "td", requirement.scheduled_date || "Not set");
-      text(row, "td", requirement.deadline || "Not set");
+      savedCell(row, "Status", statusBadge(requirement.status, catalog.get(requirement.id)?.status_tone));
+      savedCell(row, "Expected completion date", requirement.scheduled_date || "Not set");
+      savedCell(row, "Deadline", requirement.deadline || "Not set");
       const indicator = indicators.get(requirement.id);
-      const label = text(row, "td", monitoringLabel(indicator), "indicator " + (indicator.completion === "outstanding" && indicator.deadline_state === "past" ? "overdue" : indicator.completion));
+      const label = savedCell(row, "Monitoring", monitoringLabel(indicator), "indicator " + (indicator.completion === "outstanding" && indicator.deadline_state === "past" ? "overdue" : indicator.completion));
       label.dataset.monitoring = "";
+      const columns = ["requirement", "status", "expected-date", "deadline", "monitoring"];
+      [...row.cells].forEach((cell, column) => {
+        cell.setAttribute("role", "cell");
+        cell.setAttribute("headers", "checklist-column-" + columns[column]);
+      });
       if (editId === requirement.id) {
         if (preservedEditor) { row.after(preservedEditor); syncDraft = preservedSync; }
         else renderEditor(row, requirement, catalog.get(requirement.id)?.statuses || [requirement.status]);

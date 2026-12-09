@@ -1,7 +1,7 @@
 "use strict";
 
 import {statusSelect, updateStatusChoices} from "./statuses.js?v=2";
-import {addDateHelp} from "./date-help.js?v=4";
+import {addDateHelp} from "./date-help.js?v=5";
 
 function text(parent, tag, value, className = "") {
   const node = document.createElement(tag);

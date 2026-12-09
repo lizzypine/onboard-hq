@@ -26,7 +26,7 @@ function show(button, keepOpen = false) {
 
 function position() {
   if (!trigger || !explanation.matches(":popover-open")) return;
-  if (!trigger.isConnected) { hide(); return; }
+  if (!trigger.isConnected || !trigger.getClientRects().length) { hide(); return; }
   const bounds = trigger.getBoundingClientRect();
   const {width, height} = explanation.getBoundingClientRect();
   explanation.style.left = Math.max(12, Math.min(bounds.left, innerWidth - width - 12)) + "px";

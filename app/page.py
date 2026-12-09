@@ -111,14 +111,14 @@ PAGE = """<!doctype html>
     #request-status { min-height: 1.5em; }
     @media (max-width: 600px) {
       main { padding: 14px; } section { padding: 16px; }
-      .requirement-suggestion-content { width: calc(100vw - 104px); max-width: 100%; }
       .monitoring-counts { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
   <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
   <link rel="stylesheet" href="/static/history.css?v=9">
-  <script src="/static/onboarding.js?v=22" type="module"></script>
+  <link rel="stylesheet" href="/static/checklist-mobile.css?v=1">
+  <script src="/static/onboarding.js?v=23" type="module"></script>
 </head>
 <body data-demo-role="manager">
 <main>
@@ -194,12 +194,17 @@ PAGE = """<!doctype html>
         it does not mean a suggestion is awaiting approval.</p>
     </div>
     <p id="empty-checklist" hidden>No checklist requirements are saved for this provider.</p>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable checklist">
-      <table aria-label="Onboarding checklist">
-        <thead><tr><th scope="col">Requirement</th><th scope="col">Status</th>
-          <th scope="col" data-date-help>Expected completion date</th><th scope="col">Deadline</th>
-          <th scope="col">Monitoring</th></tr></thead>
-        <tbody id="requirements"></tbody>
+    <div id="checklist-scroll" class="table-scroll" tabindex="0" role="region" aria-label="Scrollable checklist">
+      <p class="checklist-mobile-help" data-date-help>Expected completion dates</p>
+      <table id="onboarding-checklist" role="table" aria-label="Onboarding checklist">
+        <thead role="rowgroup"><tr role="row">
+          <th id="checklist-column-requirement" role="columnheader" scope="col">Requirement</th>
+          <th id="checklist-column-status" role="columnheader" scope="col">Status</th>
+          <th id="checklist-column-expected-date" role="columnheader" scope="col" data-date-help>Expected completion date</th>
+          <th id="checklist-column-deadline" role="columnheader" scope="col">Deadline</th>
+          <th id="checklist-column-monitoring" role="columnheader" scope="col">Monitoring</th>
+        </tr></thead>
+        <tbody id="requirements" role="rowgroup"></tbody>
       </table>
     </div>
     <p id="checklist-status" role="status" aria-live="polite"></p>

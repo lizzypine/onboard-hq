@@ -1,6 +1,6 @@
 "use strict";
 
-import {addDateHelp} from "./date-help.js?v=4";
+import {addDateHelp} from "./date-help.js?v=5";
 import {statusBadge} from "./statuses.js";
 import {orderChecklist} from "./checklist-order.js";
 

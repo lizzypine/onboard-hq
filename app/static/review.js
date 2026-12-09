@@ -1,7 +1,8 @@
 "use strict";
 
 import {statusSelect} from "./statuses.js?v=2";
-import {addDateHelp} from "./date-help.js?v=4";
+import {addDateHelp} from "./date-help.js?v=5";
+import {addMobileCellLabel} from "./checklist-labels.js?v=1";
 
 function text(parent, tag, value, className = "") {
   const element = document.createElement(tag);
@@ -13,6 +14,8 @@ function text(parent, tag, value, className = "") {
 
 function editableCell(row, name, type, saved, initial, proposed, field, choices = [], onCreate) {
   const cell = text(row, "td", "");
+  cell.setAttribute("role", "cell");
+  addMobileCellLabel(cell, field === "status" ? "Status" : "Expected completion date", {dateHelp: field === "date"});
   cell.dataset.reviewField = field;
   const savedLabel = saved === null ? "Not available" : saved || "Not set";
   text(cell, "span", "Saved: " + savedLabel, "review-saved");
@@ -61,15 +64,23 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
   scroll.setAttribute("role", "region");
   scroll.setAttribute("aria-label", "Scrollable manager decision");
   const table = text(scroll, "table", "", "review-table");
+  table.setAttribute("role", "table");
   table.setAttribute("aria-label", "Review " + suggestion.requirement);
-  const header = text(text(table, "thead", ""), "tr", "");
+  const head = text(table, "thead", "");
+  head.setAttribute("role", "rowgroup");
+  const header = text(head, "tr", "");
+  header.setAttribute("role", "row");
   for (const label of ["Requirement", "Status", "Expected completion date", "Deadline"]) {
     const heading = text(header, "th", label);
+    heading.setAttribute("role", "columnheader");
     heading.scope = "col";
     if (label === "Expected completion date") addDateHelp(heading);
   }
-  const row = text(text(table, "tbody", ""), "tr", "");
-  text(row, "td", suggestion.requirement);
+  const body = text(table, "tbody", "");
+  body.setAttribute("role", "rowgroup");
+  const row = text(body, "tr", "");
+  row.setAttribute("role", "row");
+  text(row, "td", suggestion.requirement).setAttribute("role", "cell");
   const status = editableCell(row, "Reviewed status", "text", current?.status ?? null,
     suggestion.proposed_status, suggestion.proposed_status, "status", statusChoices,
     onNewStatusChoice ? select => onNewStatusChoice({select, requirementId: suggestion.requirement_id}) : undefined);
@@ -78,7 +89,10 @@ export function renderReviewControls(card, suggestion, current, {busy, onDecide,
   const date = editableCell(row, "Reviewed date", "date", current ? current.scheduled_date || "" : null,
     initialDate, suggestion.proposed_date || "", "date");
   date.input.required = suggestion.date_requires_confirmation;
-  text(row, "td", current ? current.deadline || "Not set" : "Not available");
+  const deadline = text(row, "td", "");
+  deadline.setAttribute("role", "cell");
+  addMobileCellLabel(deadline, "Deadline");
+  text(deadline, "span", current ? current.deadline || "Not set" : "Not available", "review-deadline-value");
 
   let confirmation = null;
   if (suggestion.date_requires_confirmation) {
