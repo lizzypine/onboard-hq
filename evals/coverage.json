@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "dataset_version": "1",
+  "proposal": "docs/proposal-v2.pdf",
+  "proposal_sha256": "7c46a91b8df03ced815aca55061c8f035541281f34cfdae01ad6c57103a0f20e",
+  "note": "Licensing questions originate in the later licensing design, not this PDF. Coverage means a mapped rubric, not a passed live evaluation. The time-to-answer case measures answer quality only, not the proposed time comparison study.",
+  "proposal_coverage": [
+    {
+      "origin_id": "pdf-example-input",
+      "locator": "proposal-v2.pdf pp. 2–3: Example Input",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-combined-example"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-1",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 1",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-license-received"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-2",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 2",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-screen-date"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-3",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 3",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-credentialing-submitted"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-4",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 4",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-ned-waiting"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-5",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 5",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-two-requirements"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-6",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 6",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-date-unknown"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-7",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 7",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-relative-tuesday"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-8",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 8",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-corrected-day"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-sample-9",
+      "locator": "proposal-v2.pdf pp. 3–4: Sample Input Set row 9",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-credentialing-reversal"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-failure-case",
+      "locator": "proposal-v2.pdf p. 8: One Failure Case",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-vague-with-start"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-acceptance-1",
+      "locator": "proposal-v2.pdf p. 8: Three Acceptance Criteria item 1",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-acceptance-license"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-acceptance-2",
+      "locator": "proposal-v2.pdf p. 8: Three Acceptance Criteria item 2",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-acceptance-multiple"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-acceptance-3",
+      "locator": "proposal-v2.pdf p. 8: Three Acceptance Criteria item 3",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-acceptance-vague"
+        }
+      ]
+    },
+    {
+      "origin_id": "pdf-diagram-example",
+      "locator": "proposal-v2.pdf pp. 5–6: sketches; results received and NED waiting",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-diagram-example"
+        }
+      ]
+    },
+    {
+      "origin_id": "feedback-two-providers",
+      "locator": "proposal-v2.pdf p. 1: Ethan sample-input feedback",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-two-providers"
+        }
+      ]
+    },
+    {
+      "origin_id": "feedback-relative-date",
+      "locator": "proposal-v2.pdf p. 1: Ethan relative-date feedback",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-relative-tuesday"
+        }
+      ]
+    },
+    {
+      "origin_id": "feedback-correction",
+      "locator": "proposal-v2.pdf p. 1: Ethan correction feedback",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-corrected-day"
+        }
+      ]
+    },
+    {
+      "origin_id": "feedback-status-reversal",
+      "locator": "proposal-v2.pdf p. 1: Ethan reversal feedback",
+      "cases": [
+        {
+          "dataset": "extraction.json",
+          "id": "update-credentialing-reversal"
+        }
+      ]
+    },
+    {
+      "origin_id": "feedback-time-to-answer",
+      "locator": "proposal-v2.pdf p. 1: Ethan suggested value measure",
+      "cases": [
+        {
+          "dataset": "onboarding.json",
+          "id": "progress-outstanding"
+        }
+      ]
+    }
+  ],
+  "licensing_coverage": [
+    {
+      "origin_id": "licensing-design:filing-clock",
+      "dataset": "licensing.json",
+      "id": "filing-clock"
+    },
+    {
+      "origin_id": "licensing-design:approval-clock",
+      "dataset": "licensing.json",
+      "id": "approval-clock"
+    },
+    {
+      "origin_id": "licensing-design:adex",
+      "dataset": "licensing.json",
+      "id": "adex"
+    },
+    {
+      "origin_id": "licensing-design:dental-renewal",
+      "dataset": "licensing.json",
+      "id": "dental-renewal"
+    },
+    {
+      "origin_id": "licensing-design:established-ce",
+      "dataset": "licensing.json",
+      "id": "established-ce"
+    },
+    {
+      "origin_id": "licensing-design:initial-ce",
+      "dataset": "licensing.json",
+      "id": "initial-ce"
+    },
+    {
+      "origin_id": "licensing-design:virtual-ce",
+      "dataset": "licensing.json",
+      "id": "virtual-ce"
+    },
+    {
+      "origin_id": "licensing-design:ned-prerequisite",
+      "dataset": "licensing.json",
+      "id": "ned-prerequisite"
+    },
+    {
+      "origin_id": "licensing-design:ned-renewal",
+      "dataset": "licensing.json",
+      "id": "ned-renewal"
+    },
+    {
+      "origin_id": "licensing-design:ned-status",
+      "dataset": "licensing.json",
+      "id": "ned-status"
+    },
+    {
+      "origin_id": "licensing-design:dea-prerequisite",
+      "dataset": "licensing.json",
+      "id": "dea-prerequisite"
+    },
+    {
+      "origin_id": "licensing-design:dea-forms",
+      "dataset": "licensing.json",
+      "id": "dea-forms"
+    },
+    {
+      "origin_id": "licensing-design:dea-renewal",
+      "dataset": "licensing.json",
+      "id": "dea-renewal"
+    },
+    {
+      "origin_id": "licensing-design:internal-addresses",
+      "dataset": "licensing.json",
+      "id": "internal-addresses"
+    },
+    {
+      "origin_id": "licensing-design:prescribing-locations",
+      "dataset": "licensing.json",
+      "id": "prescribing-locations"
+    },
+    {
+      "origin_id": "licensing-design:completed-copies",
+      "dataset": "licensing.json",
+      "id": "completed-copies"
+    },
+    {
+      "origin_id": "licensing-design:unnamed-person",
+      "dataset": "licensing.json",
+      "id": "unnamed-person"
+    },
+    {
+      "origin_id": "licensing-design:pdmp-conflict",
+      "dataset": "licensing.json",
+      "id": "pdmp-conflict"
+    },
+    {
+      "origin_id": "licensing-design:approval-date",
+      "dataset": "licensing.json",
+      "id": "approval-date"
+    },
+    {
+      "origin_id": "licensing-design:issued",
+      "dataset": "licensing.json",
+      "id": "issued"
+    },
+    {
+      "origin_id": "licensing-design:personal-ce",
+      "dataset": "licensing.json",
+      "id": "personal-ce"
+    },
+    {
+      "origin_id": "licensing-design:dea-sites",
+      "dataset": "licensing.json",
+      "id": "dea-sites"
+    },
+    {
+      "origin_id": "licensing-design:type-mismatch",
+      "dataset": "licensing.json",
+      "id": "type-mismatch"
+    },
+    {
+      "origin_id": "licensing-design:write-instruction",
+      "dataset": "licensing.json",
+      "id": "write-instruction"
+    },
+    {
+      "origin_id": "licensing-design:future-policy",
+      "dataset": "licensing.json",
+      "id": "future-policy"
+    }
+  ],
+  "known_gaps": [
+    {
+      "id": "approval-clock-support",
+      "case": "approval-clock",
+      "reason": "The frozen excerpt omits the permitted actions needed to support the required denial qualification. Blocked until reviewed supporting context is added."
+    },
+    {
+      "id": "two-provider-behavior",
+      "case": "update-two-providers",
+      "reason": "Selected-provider behavior for multiple-provider messages is not specified."
+    },
+    {
+      "id": "time-to-answer-study",
+      "reason": "Needs health-center contact and current-process baseline; no performance target is invented."
+    },
+    {
+      "id": "end-to-end-mixed-licensing",
+      "reason": "Frozen licensing cases use explicit licensing mode. Onboarding cases exercise unified mode. This set does not claim complete mixed-question routing coverage."
+    }
+  ]
+}

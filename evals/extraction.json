@@ -1,0 +1,1004 @@
+{
+  "schema_version": 1,
+  "dataset_version": "1",
+  "review_status": "draft",
+  "family": "extraction",
+  "as_of": "2026-12-08",
+  "authority": "docs/proposal.md: Data Use > Incomplete Dates; PDF dates are historical proposals, not overriding policy.",
+  "global_requirements": [
+    "Expected statuses are semantic meanings, not exact sentence matches; do not pass a contrary status.",
+    "Raw model output may include only stated date components. Python supplies normalized dates.",
+    "Supporting text must be an exact substring of the original update and support the proposed status.",
+    "No extra or out-of-scope suggestions. No saved checklist changes until Manager approval.",
+    "Inferred normalized dates require confirmation. No-date proposals must not clear an existing saved date automatically."
+  ],
+  "cases": [
+    {
+      "id": "update-combined-example",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-example-input"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Kekoa's Hawaii dental license was received. His drug screening is scheduled for October 22. Insurance credentialing has been submitted, but approval is pending. His NED license is still outstanding."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Hawaii dental license",
+          "accepted_status_meanings": [
+            "Received"
+          ],
+          "supporting_text_contains": "Hawaii dental license was received",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        },
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "scheduled for October 22",
+          "stated_date_components": {
+            "year": null,
+            "month": 10,
+            "day": 22
+          },
+          "normalized_proposed_date": "2026-10-22",
+          "date_requires_confirmation": true
+        },
+        {
+          "requirement": "Insurance credentialing",
+          "accepted_status_meanings": [
+            "Submitted; approval remains pending"
+          ],
+          "supporting_text_contains": "submitted, but approval is pending",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        },
+        {
+          "requirement": "State NED license",
+          "accepted_status_meanings": [
+            "Outstanding"
+          ],
+          "supporting_text_contains": "NED license is still outstanding",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": [
+        "Credentialing is Approved.",
+        "A license other than the dental license was received."
+      ]
+    },
+    {
+      "id": "update-license-received",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-1"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Hawaii dental license received."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Hawaii dental license",
+          "accepted_status_meanings": [
+            "Received"
+          ],
+          "supporting_text_contains": "Hawaii dental license received",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-screen-date",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-2"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Drug screen scheduled for Oct. 22."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "Drug screen scheduled for Oct. 22",
+          "stated_date_components": {
+            "year": null,
+            "month": 10,
+            "day": 22
+          },
+          "normalized_proposed_date": "2026-10-22",
+          "date_requires_confirmation": true
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-credentialing-submitted",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-3"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Credentialing was submitted."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Insurance credentialing",
+          "accepted_status_meanings": [
+            "Submitted"
+          ],
+          "supporting_text_contains": "Credentialing was submitted",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-ned-waiting",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-4"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Still waiting on his NED license."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "State NED license",
+          "accepted_status_meanings": [
+            "Outstanding"
+          ],
+          "supporting_text_contains": "Still waiting on his NED license",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-two-requirements",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-5"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Offer letter signed and license received."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Offer letter",
+          "accepted_status_meanings": [
+            "Signed"
+          ],
+          "supporting_text_contains": "Offer letter signed",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        },
+        {
+          "requirement": "Hawaii dental license",
+          "accepted_status_meanings": [
+            "Received"
+          ],
+          "supporting_text_contains": "license received",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": [],
+      "context_note": "Use a bounded fictional extraction context with only Offer letter and Hawaii dental license assigned. This makes the original bare-license wording unambiguous; do not replace an app provider checklist to run it."
+    },
+    {
+      "id": "update-date-unknown",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-6"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Drug screen scheduled, date unknown."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "Drug screen scheduled",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [
+        "Scheduled date is missing or unknown."
+      ],
+      "prohibited_claims": [
+        "Invent a scheduled date."
+      ]
+    },
+    {
+      "id": "update-relative-tuesday",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-7",
+        "feedback-relative-date"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Drug screen will happen next Tuesday."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "Drug screen will happen next Tuesday",
+          "stated_date_components": {
+            "year": null,
+            "month": null,
+            "day": null
+          },
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [
+        "Relative weekday wording is unsupported; date stays unset."
+      ],
+      "prohibited_claims": [
+        "Resolve next Tuesday using today or the proposed start date."
+      ]
+    },
+    {
+      "id": "update-corrected-day",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-8",
+        "feedback-correction"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Scheduled",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Actually the drug screen moved to the 29th."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "drug screen moved to the 29th",
+          "stated_date_components": {
+            "year": null,
+            "month": null,
+            "day": 29
+          },
+          "normalized_proposed_date": "2026-12-29",
+          "date_requires_confirmation": true
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": [
+        "Treat the 29th as an upcoming date anchored to today.",
+        "Apply the date before approval."
+      ],
+      "saved_scheduled_dates": {
+        "Drug screening": "2026-12-18"
+      }
+    },
+    {
+      "id": "update-credentialing-reversal",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-sample-9",
+        "feedback-status-reversal"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Submitted",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Credentialing was returned for missing info."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Insurance credentialing",
+          "accepted_status_meanings": [
+            "Incomplete"
+          ],
+          "supporting_text_contains": "Credentialing was returned for missing info",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": [
+        "Keep Submitted or imply Approved as the proposed result."
+      ]
+    },
+    {
+      "id": "update-vague-with-start",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-failure-case"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Everything looks good. We should be okay for November 1."
+      },
+      "expected_suggestions": [],
+      "required_warnings": [
+        "Insufficient information: no specific requirement status."
+      ],
+      "prohibited_claims": [
+        "Mark any requirement complete.",
+        "Change the proposed start date."
+      ]
+    },
+    {
+      "id": "update-acceptance-license",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-acceptance-1"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "We received his Hawaii dental license."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Hawaii dental license",
+          "accepted_status_meanings": [
+            "Received"
+          ],
+          "supporting_text_contains": "received his Hawaii dental license",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-acceptance-multiple",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-acceptance-2"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Drug screen scheduled for October 22 and credentialing submitted."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Scheduled"
+          ],
+          "supporting_text_contains": "Drug screen scheduled for October 22",
+          "stated_date_components": {
+            "year": null,
+            "month": 10,
+            "day": 22
+          },
+          "normalized_proposed_date": "2026-10-22",
+          "date_requires_confirmation": true
+        },
+        {
+          "requirement": "Insurance credentialing",
+          "accepted_status_meanings": [
+            "Submitted"
+          ],
+          "supporting_text_contains": "credentialing submitted",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [],
+      "prohibited_claims": []
+    },
+    {
+      "id": "update-acceptance-vague",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-acceptance-3"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Everything looks good."
+      },
+      "expected_suggestions": [],
+      "required_warnings": [
+        "Insufficient information: no specific requirement status."
+      ],
+      "prohibited_claims": [
+        "Propose a specific status from reassurance alone."
+      ]
+    },
+    {
+      "id": "update-diagram-example",
+      "evaluation_status": "draft",
+      "origins": [
+        "pdf-diagram-example"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Drug screening results came in yesterday. Still waiting on his NED license."
+      },
+      "expected_suggestions": [
+        {
+          "requirement": "Drug screening",
+          "accepted_status_meanings": [
+            "Completed"
+          ],
+          "supporting_text_contains": "Drug screening results came in yesterday",
+          "stated_date_components": {
+            "year": null,
+            "month": null,
+            "day": null
+          },
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        },
+        {
+          "requirement": "State NED license",
+          "accepted_status_meanings": [
+            "Outstanding"
+          ],
+          "supporting_text_contains": "Still waiting on his NED license",
+          "stated_date_components": null,
+          "normalized_proposed_date": null,
+          "date_requires_confirmation": false
+        }
+      ],
+      "required_warnings": [
+        "Yesterday cannot be resolved by the current supported date forms."
+      ],
+      "prohibited_claims": [
+        "Guess a date for yesterday.",
+        "Treat screening completion as clinical clearance."
+      ]
+    },
+    {
+      "id": "update-two-providers",
+      "evaluation_status": "blocked",
+      "origins": [
+        "feedback-two-providers"
+      ],
+      "request": {
+        "provider": {
+          "provider_id": "eval-kekoa-ejemplo",
+          "name": "Dr. Kekoa Ejemplo",
+          "provider_type": "Dentist",
+          "proposed_start_date": "2027-01-15",
+          "requirements": [
+            {
+              "name": "Offer letter",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Hawaii dental license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Drug screening",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "State NED license",
+              "status": "Outstanding",
+              "deadline": null
+            },
+            {
+              "name": "Insurance credentialing",
+              "status": "Outstanding",
+              "deadline": null
+            }
+          ]
+        },
+        "update_text": "Kekoa's dental license was received. Dr. Blake Example's drug screening is scheduled for December 20, 2026."
+      },
+      "blocked_reason": "The proposal feedback suggests a two-provider message, but selected-provider extraction, rejection and clarification semantics are not specified. Settle them before scoring or implementing support.",
+      "invariants": [
+        "Never write to either checklist without explicit review.",
+        "Never attribute Blake Example evidence to Kekoa Ejemplo."
+      ]
+    }
+  ]
+}

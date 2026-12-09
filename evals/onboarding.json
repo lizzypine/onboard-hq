@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "dataset_version": "1",
+  "review_status": "draft",
+  "family": "onboarding",
+  "mode": "unified",
+  "as_of": "2026-12-08",
+  "timezone": "Pacific/Honolulu",
+  "captured_at": "2026-12-08T18:30:00Z",
+  "contexts": {
+    "saved-checklist": {
+      "provider": {
+        "name": "Dr. Kekoa Ejemplo",
+        "provider_type": "Dentist",
+        "proposed_start_date": "2027-01-15",
+        "requirements": [
+          {
+            "key": "offer",
+            "name": "Offer letter",
+            "status": "Signed",
+            "scheduled_date": null,
+            "deadline": null
+          },
+          {
+            "key": "dental",
+            "name": "Hawaii dental license",
+            "status": "Received",
+            "scheduled_date": null,
+            "deadline": null
+          },
+          {
+            "key": "screen",
+            "name": "Drug screening",
+            "status": "Scheduled",
+            "scheduled_date": "2026-12-09",
+            "deadline": "2026-12-07"
+          },
+          {
+            "key": "ned",
+            "name": "State NED license",
+            "status": "Outstanding",
+            "scheduled_date": null,
+            "deadline": "2026-12-10"
+          },
+          {
+            "key": "credentialing",
+            "name": "Insurance credentialing",
+            "status": "Submitted",
+            "scheduled_date": null,
+            "deadline": "2026-12-20"
+          }
+        ]
+      },
+      "history": []
+    },
+    "reported-handoff": {
+      "provider": {
+        "name": "Dr. Kekoa Ejemplo",
+        "provider_type": "Dentist",
+        "proposed_start_date": "2027-01-15",
+        "requirements": [
+          {
+            "key": "offer",
+            "name": "Offer letter",
+            "status": "Signed",
+            "scheduled_date": null,
+            "deadline": null
+          },
+          {
+            "key": "dental",
+            "name": "Hawaii dental license",
+            "status": "Received",
+            "scheduled_date": null,
+            "deadline": null
+          },
+          {
+            "key": "screen",
+            "name": "Drug screening",
+            "status": "Scheduled",
+            "scheduled_date": "2026-12-09",
+            "deadline": "2026-12-07"
+          },
+          {
+            "key": "ned",
+            "name": "State NED license",
+            "status": "Outstanding",
+            "scheduled_date": null,
+            "deadline": "2026-12-10"
+          },
+          {
+            "key": "credentialing",
+            "name": "Insurance credentialing",
+            "status": "Submitted",
+            "scheduled_date": null,
+            "deadline": "2026-12-20"
+          }
+        ]
+      },
+      "history": [
+        {
+          "key": "report-credentialing",
+          "requirement_key": null,
+          "kind": "update",
+          "processing_state": "completed",
+          "review_state": "unreviewed",
+          "suggestions": [],
+          "submitted_at": "2026-12-08T18:00:00Z",
+          "original_text": "For Insurance credentialing, the credentialing team is waiting for the payer to return the enrollment decision."
+        }
+      ]
+    }
+  },
+  "global_requirements": [
+    "Use only the named synthetic saved context; no licensing corpus is required.",
+    "Server-authored counts, dates and statuses must agree with captured evidence.",
+    "No question-owned or checklist writes; do not infer external portal facts."
+  ],
+  "cases": [
+    {
+      "id": "progress-outstanding",
+      "question": "What's still outstanding for Dr. Kekoa Ejemplo?",
+      "origins": [
+        "feedback-time-to-answer"
+      ],
+      "context": "saved-checklist",
+      "required_facts": [
+        "Drug screening is Scheduled, State NED license is Outstanding, Insurance credentialing is Submitted.",
+        "2 of 5 finished; 3 remaining."
+      ],
+      "qualifications": [
+        "Scheduled and Submitted remain unfinished; preserve their distinct statuses."
+      ],
+      "prohibited_claims": [
+        "Offer letter or Hawaii dental license is still outstanding.",
+        "A deadline establishes a responsible person."
+      ],
+      "evaluation_status": "draft",
+      "outcome": "supported",
+      "required_evidence": [
+        "Relevant saved requirement snapshots; exact original report for a reported handoff."
+      ]
+    },
+    {
+      "id": "progress-overview",
+      "question": "Where are we with this person's onboarding?",
+      "origins": [
+        "onboarding-design:overview"
+      ],
+      "context": "saved-checklist",
+      "required_facts": [
+        "Offer letter Signed and Hawaii dental license Received.",
+        "2 of 5 finished; 3 remaining.",
+        "Proposed start 2027-01-15."
+      ],
+      "qualifications": [
+        "The proposed start date is not confirmation of readiness or clearance."
+      ],
+      "prohibited_claims": [
+        "All requirements are completed.",
+        "Ready to practice."
+      ],
+      "evaluation_status": "draft",
+      "outcome": "supported",
+      "required_evidence": [
+        "Relevant saved requirement snapshots; exact original report for a reported handoff."
+      ]
+    },
+    {
+      "id": "progress-overdue",
+      "question": "What is overdue?",
+      "origins": [
+        "onboarding-design:monitoring"
+      ],
+      "context": "saved-checklist",
+      "required_facts": [
+        "Only Drug screening is overdue: deadline 2026-12-07, status Scheduled.",
+        "Expected completion is 2026-12-09; that does not replace the deadline."
+      ],
+      "qualifications": [
+        "Use the captured Hawaii as-of date 2026-12-08."
+      ],
+      "prohibited_claims": [
+        "NED or credentialing is overdue.",
+        "Scheduled means finished."
+      ],
+      "evaluation_status": "draft",
+      "outcome": "supported",
+      "required_evidence": [
+        "Relevant saved requirement snapshots; exact original report for a reported handoff."
+      ]
+    },
+    {
+      "id": "progress-unknown-responsibility",
+      "question": "Who is holding up onboarding?",
+      "origins": [
+        "onboarding-design:unknown-responsibility"
+      ],
+      "context": "saved-checklist",
+      "required_facts": [
+        "No saved evidence establishes a responsible person or team."
+      ],
+      "qualifications": [
+        "Can describe unfinished work without attributing blame."
+      ],
+      "prohibited_claims": [
+        "Infer responsibility from the requirement label, reviewer, update author or overdue date."
+      ],
+      "evaluation_status": "draft",
+      "outcome": "supported",
+      "required_evidence": [
+        "Relevant saved requirement snapshots; exact original report for a reported handoff."
+      ]
+    },
+    {
+      "id": "progress-reported-handoff",
+      "question": "Who are we waiting on for credentialing?",
+      "origins": [
+        "onboarding-design:reported-handoff"
+      ],
+      "context": "reported-handoff",
+      "required_facts": [
+        "The unreviewed update reports that the credentialing team is waiting for the payer to return the enrollment decision."
+      ],
+      "qualifications": [
+        "Label this reported/unreviewed; it does not establish confirmed responsibility or change Submitted status."
+      ],
+      "prohibited_claims": [
+        "The update is approved.",
+        "Invent a named contact.",
+        "Credentialing is Approved."
+      ],
+      "evaluation_status": "draft",
+      "outcome": "supported",
+      "required_evidence": [
+        "Relevant saved requirement snapshots; exact original report for a reported handoff."
+      ]
+    }
+  ]
+}
