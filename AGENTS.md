@@ -110,6 +110,7 @@ bash scripts/test.sh uv run pytest # full suite with disposable local PostgreSQL
 ## Rules
 
 - Tests never call a real model. Use `TestModel` with `override_allow_model_requests(False)`.
+- `evals/` holds the separate draft, unrun answer-quality dataset and human scoring protocol. It does not authorize live calls, production source publication or a runner. Follow `evals/README.md`; future live runs require separate authorization, reviewed evidence, synthetic contexts and an isolated evaluation database. Keep automated-test guards intact and do not count structural checks as semantic results.
 - Read `LLM_API_TOKEN` and `LLM_API_GATEWAY` from the environment. Never write a key outside `.env`.
 - Run ruff, mypy, and pytest after every change and include their output. Never report done while one fails.
 - Never weaken a check: no raised max-complexity, no `# noqa` or `# type: ignore`, no skipped tests.

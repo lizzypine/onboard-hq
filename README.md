@@ -92,6 +92,12 @@ those quotes. See the [excerpt-selection design](docs/superpowers/specs/2026-12-
 
 ## Diagnosing Ask AI failures
 
+For answer-quality evaluation, see the separate [evaluation set](evals/README.md).
+It maps the proposal examples and licensing questions to explicit rubrics and
+fictional contexts. It is draft and unrun; passing pytest does not establish live
+model accuracy. Live runs and costs require separate authorization and an isolated
+evaluation environment, with the existing automated-test request guards retained.
+
 Server warnings retain the stage/category and add `error`, `cause`, `http_status`,
 `sqlstate`, and an allowlisted `reason`. For retrieval, HTTP 401/403 points to
 upstream authentication/permissions, 404 to the embeddings route, and 429 to a
