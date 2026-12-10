@@ -115,7 +115,7 @@ PAGE = """<!doctype html>
     }
   </style>
   <link rel="stylesheet" href="/static/knowledge.css?v=4">
-  <link rel="stylesheet" href="/static/checklist-editor.css?v=1">
+  <link rel="stylesheet" href="/static/checklist-editor.css?v=2">
   <link rel="stylesheet" href="/static/history.css?v=9">
   <link rel="stylesheet" href="/static/checklist-mobile.css?v=1">
   <script src="/static/onboarding.js?v=23" type="module"></script>
