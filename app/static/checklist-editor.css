@@ -10,6 +10,9 @@
 .checklist-field-heading label, .checklist-comment { font-weight: 600; }
 .checklist-fields input, .checklist-fields select, .requirement-readonly-grid input { width: 100%; min-width: 0;
   box-sizing: border-box; min-height: 42px; padding: 8px 10px; border: 1px solid #B7C6D1; border-radius: 5px; background: white; }
+/* iOS WebKit 301648 mis-sizes padded date inputs with percentage widths. */
+.checklist-field:has(> input[type="date"]) { display: flex; flex-direction: column; }
+.checklist-fields input[type="date"] { width: auto; align-self: stretch; }
 .checklist-field.manual-change { background: var(--requirement-modified); border-color: var(--requirement-modified-border); }
 .manual-change-label { display: block; font-size: .85rem; color: #425D6B; margin-top: 7px; overflow-wrap: anywhere; }
 .checklist-field-error { display: block; color: #8B2E23; font-size: .85rem; margin: 7px 0 0; }
