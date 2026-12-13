@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from app.database import create_pool
 from app.models import SubmitUpdateRequest
 from app.repository.updates import UpdateRepository
+from tests.auth_fixtures import operator_access
 from tests.database import configured_test_url, disposable_database
 from tests.e2e.test_checklist_edits import open_history
 from tests.fixtures.current_database import run_async
@@ -246,7 +247,7 @@ def test_stale_manager_view_refreshes_after_conflict_and_can_reject_old_proposal
 def test_unfinished_analysis_has_no_review_actions(page, app_server, seeded_provider):
     async def claim():
         async with create_pool(configured_test_url()) as pool:
-            return await UpdateRepository(pool).claim(
+            return await UpdateRepository(pool, operator_access(pool)).claim(
                 SubmitUpdateRequest(
                     provider_id=seeded_provider.id,
                     request_id=uuid4(),

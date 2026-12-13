@@ -10,14 +10,23 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 
 PASSWORD = "synthetic-classroom-password"
+ORIGIN = "https://testserver"
+
+def sign_in(client, username="demo", password=PASSWORD):
+    return client.post("/auth/login", json={"username": username, "password": password},
+        headers={"Origin": ORIGIN, "X-Onboard-Request": "1", "X-Session-Context": "anonymous"})
+
 
 
 @pytest.fixture
-def protected_client(monkeypatch):
+def protected_client(monkeypatch, db_url, seeded_provider):
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("DEMO_AUTH_DISABLED", raising=False)
+    monkeypatch.setenv("APP_ORIGIN", ORIGIN)
+    monkeypatch.setenv("DEMO_AUTH_DISABLED", "false")
     monkeypatch.setenv("DEMO_PASSWORD", PASSWORD)
-    return TestClient(create_app())
+    with TestClient(create_app(), base_url=ORIGIN, follow_redirects=False) as client:
+        yield client
 
 
 @pytest.mark.parametrize(
@@ -40,8 +49,8 @@ def test_missing_credentials_block_every_application_surface(
     protected_client, method, path
 ):
     response = protected_client.request(method, path, content=b"invalid JSON")
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith('Basic realm="')
+    assert response.status_code == (303 if path == "/" else 401)
+    assert "www-authenticate" not in response.headers
     assert PASSWORD not in response.text
 
 
@@ -50,9 +59,9 @@ def test_missing_credentials_block_every_application_surface(
     [("other", PASSWORD), ("demo", "wrong"), ("", ""), ("DEMO", PASSWORD)],
 )
 def test_incorrect_credentials_are_challenged(protected_client, credentials, caplog):
-    response = protected_client.get("/", auth=credentials)
+    response = sign_in(protected_client, *credentials)
     assert response.status_code == 401
-    assert "Basic" in response.headers["www-authenticate"]
+    assert "www-authenticate" not in response.headers
     assert PASSWORD not in response.text + caplog.text
     token = base64.b64encode(f"{credentials[0]}:{credentials[1]}".encode()).decode()
     assert token not in response.text + caplog.text
@@ -70,33 +79,33 @@ def test_incorrect_credentials_are_challenged(protected_client, credentials, cap
     ],
 )
 def test_malformed_credentials_are_challenged(protected_client, authorization):
-    response = protected_client.get("/", headers={"Authorization": authorization})
+    response = protected_client.get("/providers", headers={"Authorization": authorization})
     assert response.status_code == 401
-    assert "Basic" in response.headers["www-authenticate"]
+    assert "www-authenticate" not in response.headers
 
 
 def test_correct_credentials_reach_frontend_static_and_api(protected_client):
-    protected_client.auth = ("demo", PASSWORD)
+    result = sign_in(protected_client)
+    assert result.status_code == 200
     assert protected_client.get("/").status_code == 200
     assert protected_client.get("/static/favicon.svg").status_code == 200
     assert protected_client.get("/openapi.json").status_code == 200
-    response = protected_client.post("/qa/ask", json={})
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Database is not configured."
+    response = protected_client.post("/qa/ask", json={}, headers={"Origin": ORIGIN,
+        "X-Onboard-Request": "1", "X-Session-Context": result.json()["context_id"]})
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("password", [None, "", "   "])
 @pytest.mark.parametrize("environment", ["production", "staging", "", "development"])
-def test_unconfigured_password_blocks_access(monkeypatch, password, environment):
+def test_unconfigured_password_disables_demo_login(protected_client, monkeypatch, password, environment):
     monkeypatch.setenv("APP_ENV", environment)
-    monkeypatch.delenv("DEMO_AUTH_DISABLED", raising=False)
     if password is None:
         monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     else:
         monkeypatch.setenv("DEMO_PASSWORD", password)
-    response = TestClient(create_app()).get("/", auth=("demo", ""))
+    response = sign_in(protected_client, password="")
     assert response.status_code == 503
-    assert response.json() == {"detail": "Service unavailable."}
+    assert PASSWORD not in response.text
 
 
 @pytest.mark.parametrize("environment", [None, "development", " DEVELOPMENT "])
@@ -117,7 +126,8 @@ def test_development_opt_out_cannot_disable_production_auth(monkeypatch, environ
     monkeypatch.setenv("APP_ENV", environment)
     monkeypatch.setenv("DEMO_AUTH_DISABLED", "true")
     monkeypatch.setenv("DEMO_PASSWORD", PASSWORD)
-    assert TestClient(create_app()).get("/").status_code == 401
+    monkeypatch.setenv("APP_ORIGIN", ORIGIN)
+    assert TestClient(create_app()).get("/providers").status_code == 401
 
 
 def test_public_health_check_is_minimal_even_without_password(monkeypatch):
@@ -141,17 +151,11 @@ def test_health_exception_does_not_cover_other_paths_or_methods(
     assert protected_client.request(method, path).status_code == 401
 
 
-def test_password_is_exact_and_supports_utf8_and_colons(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("DEMO_AUTH_DISABLED", raising=False)
+def test_password_is_exact_and_supports_utf8_and_colons(protected_client, monkeypatch):
     monkeypatch.setenv("DEMO_PASSWORD", " demo:pássword ")
-    client = TestClient(create_app())
-    encoded = base64.b64encode("demo: demo:pássword ".encode()).decode()
-    assert (
-        client.get("/", headers={"Authorization": f"Basic {encoded}"}).status_code
-        == 200
-    )
-    assert client.get("/", auth=("demo", "demo:password")).status_code == 401
+    assert sign_in(protected_client, password=" demo:pássword ").status_code == 200
+    protected_client.cookies.clear()
+    assert sign_in(protected_client, password="demo:password").status_code == 401
 
 
 def test_authenticated_streaming_response_is_preserved(protected_client):
@@ -162,7 +166,8 @@ def test_authenticated_streaming_response_is_preserved(protected_client):
     protected_client.app.add_api_route(
         "/test-stream", lambda: StreamingResponse(chunks())
     )
-    response = protected_client.get("/test-stream", auth=("demo", PASSWORD))
+    assert sign_in(protected_client).status_code == 200
+    response = protected_client.get("/test-stream")
     assert response.status_code == 200
     assert response.content == b"first\nsecond\n"
 
@@ -170,17 +175,15 @@ def test_authenticated_streaming_response_is_preserved(protected_client):
 def test_both_credentials_use_constant_time_comparison(protected_client, monkeypatch):
     original = secrets.compare_digest
     comparisons = []
-
     def observe(left, right):
         comparisons.append((left, right))
         return original(left, right)
-
     monkeypatch.setattr(secrets, "compare_digest", observe)
-    assert protected_client.get("/", auth=("other", PASSWORD)).status_code == 401
-    assert comparisons == [(b"other", b"demo"), (PASSWORD.encode(), PASSWORD.encode())]
+    assert sign_in(protected_client, password="wrong").status_code == 401
+    assert (b"demo", b"demo") in comparisons
+    assert (b"wrong", PASSWORD.encode()) in comparisons
 
 
-def test_basic_header_accepts_multiple_separator_spaces(protected_client):
+def test_basic_header_with_multiple_separator_spaces_cannot_bypass_login(protected_client):
     token = base64.b64encode(f"demo:{PASSWORD}".encode()).decode()
-    response = protected_client.get("/", headers={"Authorization": f"bAsIc  {token}"})
-    assert response.status_code == 200
+    assert protected_client.get("/providers", headers={"Authorization": f"bAsIc  {token}"}).status_code == 401

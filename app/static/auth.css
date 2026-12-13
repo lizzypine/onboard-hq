@@ -1,0 +1,7 @@
+.login-page { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: #f6f8fa; color: #17252b; }
+.login-card { width: min(26rem, calc(100% - 3rem)); margin: 8vh auto; padding: 1.5rem; background: white; border: 1px solid #d1dae0; border-radius: .75rem; box-sizing: border-box; }
+.login-card form { display: grid; gap: .65rem; }
+.login-card input, .login-card button { font: inherit; padding: .65rem; min-width: 0; }
+.login-card button { margin-top: .5rem; cursor: pointer; }
+.demo-banner { margin: 0 0 1rem; padding: .85rem 1rem; border: 1px solid #c48d29; border-radius: .5rem; background: #fff0cc; color: #503600; overflow-wrap: anywhere; }
+.account-session { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }

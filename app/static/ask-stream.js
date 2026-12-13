@@ -1,5 +1,7 @@
 "use strict";
 
+import {captureSessionValidator, sessionRequest} from "./session.js";
+
 const maxFrameCharacters = 2_000_000;
 const maxEvents = 256;
 const outcomes = new Set(["supported", "more_information_needed", "conflicting_guidance", "cannot_answer", "service_unavailable"]);
@@ -45,18 +47,19 @@ function validAnswer(answer, body, pending = false) {
   return true;
 }
 
-async function receive(response, body, onSection) {
+async function receive(response, body, onSection, checkSession) {
   if (!response.body) throw failure();
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", {fatal: true});
   let buffered = "", terminal = null, count = 0;
 
-  function frame(line) {
+  async function frame(line) {
     if (!line.trim()) return;
     if (line.length > maxFrameCharacters || ++count > maxEvents || terminal) throw failure();
     const event = JSON.parse(line);
     if (event.request_id !== body.request_id || event.provider_id !== body.provider_id) throw failure();
     if (!["section", "complete"].includes(event.type) || !validAnswer(event.answer, body, event.type === "section")) throw failure();
+    await checkSession();
     if (event.type === "section") {
       onSection(event.answer);
     } else {
@@ -70,13 +73,14 @@ async function receive(response, body, onSection) {
       buffered += decoder.decode(value, {stream: !done});
       let newline;
       while ((newline = buffered.indexOf("\n")) !== -1) {
-        frame(buffered.slice(0, newline));
+        await frame(buffered.slice(0, newline));
         buffered = buffered.slice(newline + 1);
       }
       if (buffered.length > maxFrameCharacters) throw failure();
       if (done) break;
     }
     if (buffered.trim() || !terminal) throw failure();
+    await checkSession();
     return terminal;
   } finally {
     try { await reader.cancel(); } catch { /* The connection may already have failed. */ }
@@ -85,7 +89,8 @@ async function receive(response, body, onSection) {
 }
 
 export async function askStream(body, {signal, onSection}) {
-  const response = await fetch("/qa/ask", {
+  const checkSession = captureSessionValidator();
+  const response = await sessionRequest("/qa/ask", {
     method: "POST", signal,
     headers: {"Content-Type": "application/json", Accept: "application/x-ndjson"},
     body: JSON.stringify(body)
@@ -97,9 +102,10 @@ export async function askStream(body, {signal, onSection}) {
     throw error;
   }
   if (response.headers.get("Content-Type")?.includes("application/x-ndjson")) {
-    return receive(response, body, onSection);
+    return receive(response, body, onSection, checkSession);
   }
   const answer = await response.json();
   if (!validAnswer(answer, body)) throw failure();
+  await checkSession();
   return answer;
 }

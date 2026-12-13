@@ -1,5 +1,7 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 import {restoreComment, rememberComment, sameComment} from "./comment-recovery.js";
 
 function text(parent, tag, value) {
@@ -12,7 +14,7 @@ function text(parent, tag, value) {
 export function setupComments({api, getProvider, getRole, setBusy, onSaved, canCompose = () => true,
   onResolved = () => {}, onEditorFeedback = () => {}, onStatus = () => {}, onChange = () => {}, onCancel = () => false}) {
   let storage = null;
-  try { storage = sessionStorage; } catch { /* Saving still works using the in-memory identity. */ }
+  try { storage = recoveryStorage(); } catch { /* Saving still works using the in-memory identity. */ }
   let pending = restoreComment(storage), draft = null, busy = false;
   let message = pending ? "A comment save needs confirmation. Retry the saved comment." : "";
   let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;

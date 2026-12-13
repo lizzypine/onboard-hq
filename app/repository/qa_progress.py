@@ -212,9 +212,11 @@ async def read_progress(
     )
 
 
-async def progress_changed(conn: Conn, capture: ProgressCapture, as_of: date) -> bool:
+async def progress_changed(
+    conn: Conn, capture: ProgressCapture, as_of: date, *, workspace_id: int
+) -> bool:
     current = await hydrate_status_choices(
-        conn, await fetch_provider(conn, capture.provider.id)
+        conn, await fetch_provider(conn, capture.provider.id, workspace_id=workspace_id)
     )
     return (
         as_of != capture.as_of
@@ -303,10 +305,12 @@ async def capture_progress(
     )
 
 
-async def load_progress(conn: Conn, run_id: int, as_of: date) -> ProgressCapture | None:
+async def load_progress(
+    conn: Conn, run_id: int, as_of: date, *, workspace_id: int
+) -> ProgressCapture | None:
     captured = await (
         await conn.execute(
-            "SELECT * FROM qa_progress_snapshots WHERE run_id=%s", (run_id,)
+            "SELECT q.* FROM qa_progress_snapshots q JOIN providers p ON p.id=q.provider_id WHERE run_id=%s AND p.workspace_id=%s", (run_id, workspace_id)
         )
     ).fetchone()
     if captured is None:
@@ -345,7 +349,7 @@ async def load_progress(conn: Conn, run_id: int, as_of: date) -> ProgressCapture
         )
     ).fetchall()
     current = await hydrate_status_choices(
-        conn, await fetch_provider(conn, provider.id)
+        conn, await fetch_provider(conn, provider.id, workspace_id=workspace_id)
     )
     fingerprint = await _fingerprint(conn, current)
     return ProgressCapture(

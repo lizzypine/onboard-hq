@@ -1,5 +1,7 @@
 "use strict";
 
+import {sessionRequest} from "./session.js";
+
 import {action, dateOrUnknown, element, markdownPreview, metadata, officialLink, originalLink, versionLabel, versionPath} from "./knowledge-ui.js";
 
 function field(parent, label, value, type = "text") {
@@ -77,7 +79,7 @@ function renderOriginal(parent, version, onError) {
   const download = action(parent, "Download original", async () => {
     download.disabled = true;
     try {
-      const response = await fetch(versionPath(version.id) + "/original", {headers: {"X-Demo-Role": "manager"}});
+      const response = await sessionRequest(versionPath(version.id) + "/original", {headers: {"X-Demo-Role": "manager"}});
       if (!response.ok) throw new Error("download unavailable");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");

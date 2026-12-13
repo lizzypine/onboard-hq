@@ -13,6 +13,7 @@ from pydantic_ai.models.test import TestModel
 
 from app.embeddings import get_embedding_client
 from app.main import app
+from tests.auth_fixtures import operator_access
 from tests.knowledge_fixtures import BrokenEmbeddings
 from tests.test_knowledge import MANAGER, create, internal_id, publish
 
@@ -375,7 +376,7 @@ def test_single_connection_available_during_both_outbound_stages(
     async def check():
         async with create_pool(db_url) as pool:
             await pool.resize(0, 1)
-            repo = QARepository(pool)
+            repo = QARepository(pool, operator_access(pool))
 
             class CheckedEmbeddings(SyntheticEmbeddings):
                 async def embed(self, texts):

@@ -1,5 +1,7 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 const key = "onboard-hq:provider-creation:v1";
 const id = value => Number.isSafeInteger(value) && value > 0;
 const nonblank = value => typeof value === "string" && Boolean(value.trim());
@@ -31,7 +33,7 @@ function valid(attempt) {
 }
 
 export function readCreationAttempt() {
-  const raw = sessionStorage.getItem(key);
+  const raw = recoveryStorage().getItem(key);
   if (raw === null) return null;
   let attempt;
   try { attempt = JSON.parse(raw); } catch { throw new Error("The saved provider draft could not be read."); }
@@ -41,9 +43,9 @@ export function readCreationAttempt() {
 
 export function writeCreationAttempt(attempt) {
   if (!valid(attempt)) throw new Error("The provider save recovery data is invalid.");
-  sessionStorage.setItem(key, JSON.stringify(attempt));
+  recoveryStorage().setItem(key, JSON.stringify(attempt));
 }
 
 export function clearCreationAttempt() {
-  sessionStorage.removeItem(key);
+  recoveryStorage().removeItem(key);
 }

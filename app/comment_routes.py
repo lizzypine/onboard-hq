@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, Path
 from app.comment_models import CommentRequest, RequirementComment
 from app.comments import add_comment
 from app.database import DatabasePool
-from app.dependencies import get_pool
+from app.dependencies import Access, get_pool
 from app.models import DemoRole
 from app.repository.comments import CommentRepository
 
@@ -20,8 +20,10 @@ Pool = Annotated[DatabasePool, Depends(get_pool)]
 @router.get(
     "/providers/{provider_id}/comments", response_model=list[RequirementComment]
 )
-async def comments(provider_id: ResourcePath, pool: Pool) -> list[RequirementComment]:
-    return await CommentRepository(pool).list_for_provider(provider_id)
+async def comments(
+    access: Access, provider_id: ResourcePath, pool: Pool
+) -> list[RequirementComment]:
+    return await CommentRepository(pool, access).list_for_provider(provider_id)
 
 
 @router.get(
@@ -29,9 +31,9 @@ async def comments(provider_id: ResourcePath, pool: Pool) -> list[RequirementCom
     response_model=RequirementComment,
 )
 async def saved_comment(
-    provider_id: ResourcePath, operation_id: UUID, pool: Pool
+    access: Access, provider_id: ResourcePath, operation_id: UUID, pool: Pool
 ) -> RequirementComment:
-    return await CommentRepository(pool).get(provider_id, operation_id)
+    return await CommentRepository(pool, access).get(provider_id, operation_id)
 
 
 @router.post(
@@ -40,6 +42,7 @@ async def saved_comment(
     status_code=201,
 )
 async def save_comment(
+    access: Access,
     provider_id: ResourcePath,
     requirement_id: ResourcePath,
     request: CommentRequest,
@@ -47,5 +50,5 @@ async def save_comment(
     role: Annotated[DemoRole, Header(alias="X-Demo-Role")] = "proposer",
 ) -> RequirementComment:
     return await add_comment(
-        CommentRepository(pool), provider_id, requirement_id, request, role
+        CommentRepository(pool, access), provider_id, requirement_id, request, role
     )

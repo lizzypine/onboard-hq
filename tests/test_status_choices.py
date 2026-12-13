@@ -15,6 +15,7 @@ from app.rules.monitoring import monitor_provider
 from app.rules.provider_state import ProviderArchivedConflict
 from app.status_choice_models import StatusChoiceRequest
 from db.queries import fetch_provider
+from tests.auth_fixtures import operator_access, workspace_id
 from tests.test_catalog_races import wait_until_row_lock_blocks
 from tests.test_checklist_edits import edit_body, endpoint, requirement
 from tests.test_provider_additions import create, extra, reviewed_body
@@ -237,9 +238,9 @@ def test_archive_committed_while_choice_waits_blocks_its_insert(
             requirement_id=seeded_provider.requirements[0].id,
         )
         async with create_pool(db_url) as pool:
-            repository = StatusChoiceRepository(pool)
+            repository = StatusChoiceRepository(pool, operator_access(pool))
             async with pool.connection() as archiver:
-                await lock_provider(archiver, seeded_provider.id)
+                await lock_provider(archiver, seeded_provider.id, workspace_id=await workspace_id(archiver))
                 pending = asyncio.create_task(repository.add(request, "manager"))
                 try:
                     await wait_until_row_lock_blocks(archiver)
@@ -281,14 +282,14 @@ def test_catalog_rows_are_immutable_and_scoped_rows_follow_provider_deletion(
         for label in ("SIGNED", "One\nTwo", "One\u2028Two", "A\u009fB", "x" * 81):
             with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
                 conn.execute(
-                    """INSERT INTO status_choices(operation_id,label,scope,reviewer_role)
-                    VALUES (%s,%s,'global','manager')""",
+                    """INSERT INTO status_choices(operation_id,label,scope,reviewer_role,workspace_id)
+                    VALUES (%s,%s,'global','manager',(SELECT id FROM workspaces WHERE kind='permanent'))""",
                     (uuid4(), label),
                 )
         with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
             conn.execute(
-                """INSERT INTO status_choices(operation_id,label,scope,reviewer_role,provider_id,requirement_id)
-                VALUES (%s,'Different owner','requirement','manager',%s,%s)""",
+                """INSERT INTO status_choices(operation_id,label,scope,reviewer_role,provider_id,requirement_id,workspace_id)
+                VALUES (%s,'Different owner','requirement','manager',%s,%s,(SELECT id FROM workspaces WHERE kind='permanent'))""",
                 (uuid4(), seeded_provider.id + 1, item["id"]),
             )
         conn.execute("DELETE FROM providers WHERE id=%s", (seeded_provider.id,))
@@ -315,9 +316,9 @@ def test_captured_progress_keeps_custom_identity_after_later_scoped_override(
         async with await psycopg.AsyncConnection.connect(
             db_url, row_factory=dict_row
         ) as conn:
-            await lock_provider(conn, seeded_provider.id)
+            await lock_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             run = await new_run(conn, seeded_provider)
-            provider = await fetch_provider(conn, seeded_provider.id)
+            provider = await fetch_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             assert all(r.status_choice_id is None for r in provider.requirements)
             progress = await capture_progress(conn, run, provider, AS_OF)
             selected = next(
@@ -347,7 +348,7 @@ def test_captured_progress_keeps_custom_identity_after_later_scoped_override(
         async with await psycopg.AsyncConnection.connect(
             db_url, row_factory=dict_row
         ) as conn:
-            progress = await load_progress(conn, run, AS_OF)
+            progress = await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))
             assert progress.outdated
             selected = next(
                 r for r in progress.provider.requirements if r.id == item["id"]
@@ -363,7 +364,7 @@ def test_captured_progress_keeps_custom_identity_after_later_scoped_override(
             await conn.execute(
                 "DELETE FROM providers WHERE id=%s", (seeded_provider.id,)
             )
-            assert await load_progress(conn, local_run, AS_OF) is None
+            assert await load_progress(conn, local_run, AS_OF, workspace_id=await workspace_id(conn)) is None
 
     asyncio.run(read())
 
@@ -383,17 +384,17 @@ def test_legacy_sent_to_candidate_capture_keeps_old_counts_and_is_outdated(
         async with await psycopg.AsyncConnection.connect(
             db_url, row_factory=dict_row
         ) as conn:
-            await lock_provider(conn, seeded_provider.id)
+            await lock_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             await conn.execute(
                 "ALTER TABLE qa_progress_snapshots ALTER COLUMN monitoring_rules_version SET DEFAULT '1'"
             )
-            provider = await fetch_provider(conn, seeded_provider.id)
+            provider = await fetch_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             run = await new_run(conn, provider)
             await capture_progress(conn, run, provider, AS_OF)
             await conn.execute(
                 "ALTER TABLE qa_progress_snapshots ALTER COLUMN monitoring_rules_version SET DEFAULT '2'"
             )
-            old = await load_progress(conn, run, AS_OF)
+            old = await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))
             assert old.monitoring_rules_version == "1"
             assert old.outdated
             assert (

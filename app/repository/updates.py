@@ -4,6 +4,7 @@ from typing import Any
 
 from psycopg import AsyncConnection
 
+from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
 from app.models import (
     AnalyzeUpdateResponse,
@@ -12,8 +13,9 @@ from app.models import (
     SubmitUpdateRequest,
     UpdateClaim,
 )
-from app.repository import RecordNotFound, connection, lock_provider, lock_retry
+from app.repository import RecordNotFound, lock_provider, lock_retry
 from app.repository.snapshots import load_snapshot, save_snapshot
+from app.repository.workspaces import scoped_connection
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
 
@@ -24,7 +26,7 @@ SELECT u.*, COALESCE((
  JOIN requirement_definitions n ON n.id=r.requirement_definition_id
  LEFT JOIN review_decisions d ON d.suggestion_id=s.id WHERE s.update_id=u.id),'[]') AS suggestions,
  ARRAY(SELECT a.message FROM update_ambiguities a WHERE a.update_id=u.id ORDER BY a.id) AS ambiguities
-FROM updates u WHERE u.id=%s
+FROM updates u WHERE u.id=%s AND u.workspace_id=%s
 """
 
 
@@ -33,9 +35,9 @@ class UpdateConflict(ValueError):
 
 
 async def fetch_update(
-    conn: AsyncConnection[dict[str, Any]], update_id: int
+    conn: AsyncConnection[dict[str, Any]], update_id: int, *, workspace_id: int
 ) -> SavedUpdate:
-    row = await (await conn.execute(READ_UPDATE, (update_id,))).fetchone()
+    row = await (await conn.execute(READ_UPDATE, (update_id, workspace_id))).fetchone()
     if row is None:
         raise RecordNotFound("Update not found.")
     snapshot = await load_snapshot(conn, update_id)
@@ -44,13 +46,18 @@ async def fetch_update(
     )
 
 
-async def lock_update(conn: AsyncConnection[dict[str, Any]], update_id: int) -> None:
+async def lock_update(
+    conn: AsyncConnection[dict[str, Any]], update_id: int, *, workspace_id: int
+) -> None:
     owner = await (
-        await conn.execute("SELECT provider_id FROM updates WHERE id=%s", (update_id,))
+        await conn.execute(
+            "SELECT provider_id FROM updates WHERE id=%s AND workspace_id=%s",
+            (update_id, workspace_id),
+        )
     ).fetchone()
     if owner is None:
         raise RecordNotFound("Update not found.")
-    await lock_provider(conn, owner["provider_id"])
+    await lock_provider(conn, owner["provider_id"], workspace_id=workspace_id)
     await conn.execute("SELECT id FROM updates WHERE id=%s FOR UPDATE", (update_id,))
 
 
@@ -89,21 +96,27 @@ async def insert_suggestions(
 
 
 class UpdateRepository:
-    def __init__(self, pool: DatabasePool) -> None:
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess) -> None:
         self.pool = pool
+        self.access = access
 
     async def claim(self, request: SubmitUpdateRequest) -> UpdateClaim:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             await lock_retry(conn, request.request_id)
             existing = await (
                 await conn.execute(
-                    "SELECT id FROM updates WHERE request_id=%s", (request.request_id,)
+                    "SELECT id FROM updates WHERE request_id=%s AND workspace_id=%s",
+                    (request.request_id, self.access.workspace_id),
                 )
             ).fetchone()
             created = existing is None
             if existing is None:
-                await lock_provider(conn, request.provider_id)
-                provider = await fetch_provider(conn, request.provider_id)
+                await lock_provider(
+                    conn, request.provider_id, workspace_id=self.access.workspace_id
+                )
+                provider = await fetch_provider(
+                    conn, request.provider_id, workspace_id=self.access.workspace_id
+                )
                 require_active(provider)
                 existing = await (
                     await conn.execute(
@@ -116,7 +129,9 @@ class UpdateRepository:
                 if existing is None:
                     raise UpdateConflict("Request changed concurrently. Please retry.")
                 await save_snapshot(conn, existing["id"], provider)
-            saved = await fetch_update(conn, existing["id"])
+            saved = await fetch_update(
+                conn, existing["id"], workspace_id=self.access.workspace_id
+            )
             if (
                 saved.provider_id != request.provider_id
                 or saved.update_text != request.update_text
@@ -127,9 +142,11 @@ class UpdateRepository:
     async def complete(
         self, update_id: int, result: AnalyzeUpdateResponse
     ) -> SavedUpdate:
-        async with connection(self.pool) as conn:
-            await lock_update(conn, update_id)
-            saved = await fetch_update(conn, update_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            await lock_update(conn, update_id, workspace_id=self.access.workspace_id)
+            saved = await fetch_update(
+                conn, update_id, workspace_id=self.access.workspace_id
+            )
             if saved.processing_state != "processing":
                 raise UpdateConflict("Analysis is already complete.")
             await insert_suggestions(conn, saved, result)
@@ -137,7 +154,9 @@ class UpdateRepository:
                 "UPDATE updates SET processing_state='completed',message=%s,completed_at=now() WHERE id=%s",
                 (result.message, update_id),
             )
-            return await fetch_update(conn, update_id)
+            return await fetch_update(
+                conn, update_id, workspace_id=self.access.workspace_id
+            )
 
     async def fail(self, update_id: int, category: FailureCategory) -> SavedUpdate:
         messages = {
@@ -145,25 +164,36 @@ class UpdateRepository:
             "timeout": "Analysis timed out. Submit a new update to try again.",
             "model": "Unable to analyze update. Submit a new update to try again.",
         }
-        async with connection(self.pool) as conn:
-            await lock_update(conn, update_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            await lock_update(conn, update_id, workspace_id=self.access.workspace_id)
             await conn.execute(
                 "UPDATE updates SET processing_state='failed',failure_category=%s,message=%s,completed_at=now() WHERE id=%s AND processing_state='processing'",
                 (category, messages[category], update_id),
             )
-            return await fetch_update(conn, update_id)
+            return await fetch_update(
+                conn, update_id, workspace_id=self.access.workspace_id
+            )
 
     async def get(self, update_id: int) -> SavedUpdate:
-        async with connection(self.pool) as conn:
-            return await fetch_update(conn, update_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            return await fetch_update(
+                conn, update_id, workspace_id=self.access.workspace_id
+            )
 
     async def list_for_provider(self, provider_id: int) -> list[SavedUpdate]:
-        async with connection(self.pool) as conn:
-            await fetch_provider(conn, provider_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            await fetch_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
             rows = await (
                 await conn.execute(
                     "SELECT id FROM updates WHERE provider_id=%s ORDER BY created_at DESC,id DESC",
                     (provider_id,),
                 )
             ).fetchall()
-            return [await fetch_update(conn, row["id"]) for row in rows]
+            return [
+                await fetch_update(
+                    conn, row["id"], workspace_id=self.access.workspace_id
+                )
+                for row in rows
+            ]

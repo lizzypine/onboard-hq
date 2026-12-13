@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.models import Model
 
+from app.auth_stream import scoped_sink
 from app.database import DatabaseUnavailable
 from app.embeddings import EmbeddingClient, EmbeddingUnavailable, validate_vectors
 from app.generation import AgentConfigurationError
@@ -98,6 +99,7 @@ async def ask_question(
     clock: QAClock,
     publish: AnswerSink | None = None,
 ) -> QuestionAnswer:
+    publish = scoped_sink(repo, publish)
     as_of = clock()
     capture = await repo.capture(request, as_of)
     return await answer_captured(

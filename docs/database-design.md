@@ -6,7 +6,7 @@ This document records the reviewed PostgreSQL data model for the synthetic
 provider-onboarding prototype. It is a design reference, not an implementation
 plan or executable SQL. Keep `docs/proposal.md` unchanged.
 
-The implemented relational model contains **thirty-five application tables**, described
+The implemented relational model contains **thirty-nine application tables**, described
 by [the generated schema](../db/schema.sql) and
 [the migration definitions](../db/migrations/). The first three migrations describe
 the former eight-table UUID/JSON schema; the fourth performs the coordinated
@@ -18,7 +18,9 @@ tables for retained questions and citations. The eighth adds five relations for
 unified question plans and captured onboarding evidence. The ninth adds standalone
 requirement comments and optional comments on saved edits and decisions. The
 tenth migration adds a scoped status-choice catalog and a nullable captured
-vocabulary reference on QA progress requirements. These
+vocabulary reference on QA progress requirements. The eleventh adds workspaces,
+the singleton owner account, sessions and bounded login windows, backfilling
+existing data into the permanent workspace. These
 definitions are implemented in migrations and the generated snapshot; availability
 in an application database depends on explicitly applying migrations. Migrations are not applied
 automatically; follow [the cutover runbook](database-cutover.md) for an existing
@@ -935,13 +937,13 @@ rollup, automatic parent save, substep dates, or recurring task reset is propose
 
 ## Demo sessions and permanent owner account
 
-This is a **proposed target, not implemented in `db/schema.sql`**. The scoped
+This design is **implemented in migration `20261212000100` and `db/schema.sql`**. The scoped
 [design](superpowers/specs/2026-12-12-demo-session-workspaces-design.md) describes
 temporary demo workspaces and one privately provisioned permanent username/password
 account, sharing one login form. Public registration, invitations, additional
 permanent accounts, and account-administration UI remain outside this target.
-The written design still needs approval before implementation; committing this
-target does not authorize migrations, live account creation, or deployment.
+Applying the migration to Neon, creating the real account, and deployment remain
+separately authorized rollout actions.
 
 - Add `workspaces` with an explicit demo/permanent kind. Preserve existing providers,
   checklists, histories, comments, and status choices in one permanent workspace.
@@ -979,16 +981,29 @@ target does not authorize migrations, live account creation, or deployment.
   workspace and can read published licensing evidence. The simulated role switch
   is still not authenticated staff-role administration.
 
-Implement with forward dbmate migrations and isolated PostgreSQL upgrade/isolation/
-deletion-race tests. Keep the current schema snapshot unchanged until executable
-migrations exist and are verified. Applying migrations/backfill or provisioning
-the real owner in Neon requires separate authorization.
+`auth_login_windows` stores only fixed all/demo/owner minute buckets and counters,
+never submitted identities, passwords or IPs. Admission happens before password
+work; Argon2id hashing/verification uses bounded workers outside database leases.
+Account and workspace transaction locks serialize reset, logout, cleanup and saved
+work; each business transaction revalidates the captured session. Reads, retry
+receipts and writes all require explicit workspace access. Child audit ownership
+derives solely from its provider, enforced by composite foreign keys. Existing
+immutable histories retain their values and IDs during backfill.
+
+Logout commits server revocation without expiring the fixed-name cookie in its
+response: an older delayed response must not erase a newer login's cookie. The
+retained opaque value has no server authority and is replaced at next login or
+normal expiry. This supersedes the scoped design's immediate-cookie-clearing
+detail while preserving its server deletion and stale-session boundaries.
+
+Forward dbmate migrations, upgrade/backup rehearsals, isolation tests and deletion
+races run only on disposable PostgreSQL. Live availability depends on the explicit
+coordinated cutover; the generated snapshot is not evidence of Neon migration.
 
 ## Future work and boundaries
 
-The implemented application still uses shared demo Basic authentication with no
-accounts or sessions. The proposed **Demo sessions and permanent owner account**
-target above defines a bounded exception for a future approved implementation.
+The implemented application uses the bounded **Demo sessions and permanent owner
+account** design above.
 Managed external sign-in, additional permanent users, staff memberships, and
 authenticated Manager/Proposer role mapping remain deferred. Current simulated
 roles are not real access control.

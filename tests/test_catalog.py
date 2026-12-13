@@ -9,6 +9,7 @@ from app.database import create_pool
 from app.provider_models import CreateProviderRequest
 from app.repository import connection
 from app.repository.providers import ProviderRepository
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database, migrate_test_database
 
 
@@ -26,7 +27,7 @@ def test_catalog_normalization_and_assigned_versions_survive_retry_and_archive()
             )
             assert same.id == first.id
             assert same.requirements == ["Drug screening"]
-            repo = ProviderRepository(pool)
+            repo = ProviderRepository(pool, operator_access(pool))
             request = CreateProviderRequest(
                 creation_request_id=uuid4(),
                 name="Same display name",

@@ -2,12 +2,12 @@
 
 from datetime import UTC, date, datetime
 
+from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
 from app.knowledge_models import CorpusSnapshot
 from app.qa_answers import build_answer
 from app.qa_context import QuestionCapture
 from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
-from app.repository import connection
 from app.repository.knowledge_reads import (
     Conn,
     eligible_version_ids,
@@ -16,6 +16,7 @@ from app.repository.knowledge_reads import (
     state,
 )
 from app.repository.qa_progress import progress_changed, read_progress
+from app.repository.workspaces import scoped_connection
 from app.retrieval import PATH_LIMIT, merge_paths
 from app.rules.knowledge import JURISDICTION
 from app.rules.qa import QuestionScopeError, mismatched_type, question_topics
@@ -47,16 +48,22 @@ async def _provider_context(
 
 
 class QARepository:
-    def __init__(self, pool: DatabasePool):
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess):
         self.pool = pool
+        self.access = access
+
+    async def validate_access(self) -> None:
+        async with scoped_connection(self.pool, self.access):
+            pass
 
     async def capture(self, request: AskRequest, as_of: date) -> QuestionCapture:
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(
+            self.pool, self.access, repeatable_read=True
+        ) as conn:
             captured_at = datetime.now(UTC)
-            provider = await fetch_provider(conn, request.provider_id)
+            provider = await fetch_provider(
+                conn, request.provider_id, workspace_id=self.access.workspace_id
+            )
             template = await row(
                 conn,
                 "SELECT provider_type_id FROM checklist_templates WHERE id=%s",
@@ -106,10 +113,9 @@ class QARepository:
 
     async def corpus(self, capture: QuestionCapture) -> CorpusSnapshot:
         """Materialize retained content only when licensing evidence is needed."""
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(
+            self.pool, self.access, repeatable_read=True
+        ) as conn:
             return await snapshot_of(
                 conn, capture.revision, capture.space, capture.version_ids
             )
@@ -118,7 +124,7 @@ class QARepository:
         self, corpus: CorpusSnapshot, question: str, vector: list[float]
     ) -> list[RankedPassage]:
         eligible_ids = [version.id for version in corpus.versions]
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             keywords = await (
                 await conn.execute(
                     """
@@ -166,12 +172,13 @@ class QARepository:
         *,
         guidance_unavailable: bool = False,
     ) -> QuestionAnswer:
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(
+            self.pool, self.access, repeatable_read=True
+        ) as conn:
             # Also enforce the provider's continued existence for licensing-only requests.
-            await fetch_provider(conn, capture.request.provider_id)
+            await fetch_provider(
+                conn, capture.request.provider_id, workspace_id=self.access.workspace_id
+            )
             revision, _ = await state(conn)
             versions = await eligible_version_ids(
                 conn,
@@ -182,7 +189,9 @@ class QARepository:
             )
             outdated = revision != capture.revision or versions != capture.version_ids
             progress_outdated = (
-                await progress_changed(conn, capture.progress, as_of)
+                await progress_changed(
+                    conn, capture.progress, as_of, workspace_id=self.access.workspace_id
+                )
                 if capture.progress
                 else False
             )

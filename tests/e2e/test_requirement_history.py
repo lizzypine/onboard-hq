@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from app.database import create_pool
 from app.models import SubmitUpdateRequest
 from app.repository.updates import UpdateRepository
+from tests.auth_fixtures import operator_access
 from tests.e2e.requirement_ui import expand_history, open_all_history
 from tests.e2e.test_checklist_edits import (
     MANAGER,
@@ -250,7 +251,7 @@ def test_unassigned_updates_remain_in_all_history_without_guessed_item(
 
         async def claim():
             async with create_pool(app_server.database_url) as pool:
-                await UpdateRepository(pool).claim(
+                await UpdateRepository(pool, operator_access(pool)).claim(
                     SubmitUpdateRequest(
                         provider_id=seeded_provider.id,
                         request_id=uuid4(),

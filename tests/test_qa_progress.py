@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from app.assistant_models import QuestionPlan
 from app.qa_models import ClaimDraft, ProgressCitationRef
 from app.repository import lock_provider
+from tests.auth_fixtures import workspace_id
 
 AS_OF = date(2026, 11, 29)
 
@@ -22,7 +23,7 @@ def test_clipped_history_cannot_establish_a_handoff(db_url, seeded_provider):
         async with await psycopg.AsyncConnection.connect(
             db_url, row_factory=dict_row
         ) as conn:
-            await lock_provider(conn, seeded_provider.id)
+            await lock_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             await add_update(
                 conn,
                 seeded_provider.id,
@@ -76,7 +77,7 @@ def test_progress_capture_preserves_profile_and_complete_checklist(
         async with await psycopg.AsyncConnection.connect(
             db_url, row_factory=dict_row
         ) as conn:
-            await lock_provider(conn, seeded_provider.id)
+            await lock_provider(conn, seeded_provider.id, workspace_id=await workspace_id(conn))
             run = await new_run(conn, seeded_provider)
             captured = await capture_progress(conn, run, seeded_provider, AS_OF)
             assert captured.provider == seeded_provider
@@ -86,16 +87,16 @@ def test_progress_capture_preserves_profile_and_complete_checklist(
             assert len({e.id for e in captured.evidence}) == len(captured.evidence)
             assert not captured.history_truncated
             assert not captured.outdated
-            assert await load_progress(conn, run, AS_OF) == captured
+            assert await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn)) == captured
             await conn.execute(
                 "UPDATE requirements SET status='Completed',version=version+1 WHERE id=%s",
                 (seeded_provider.requirements[0].id,),
             )
-            saved = await load_progress(conn, run, AS_OF)
+            saved = await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))
             assert saved.outdated
             assert saved.provider == seeded_provider
             assert saved.evidence == captured.evidence
-            assert (await load_progress(conn, run, AS_OF + timedelta(days=1))).outdated
+            assert (await load_progress(conn, run, AS_OF + timedelta(days=1), workspace_id=await workspace_id(conn))).outdated
 
     asyncio.run(check())
 
@@ -108,7 +109,7 @@ def test_legacy_run_has_no_progress_snapshot_or_plan(db_url, seeded_provider):
             db_url, row_factory=dict_row
         ) as conn:
             run = await new_run(conn, seeded_provider)
-            assert await load_progress(conn, run, AS_OF) is None
+            assert await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn)) is None
             assert await load_plan(conn, run) is None
 
     asyncio.run(check())
@@ -160,7 +161,7 @@ def test_history_keeps_review_state_actual_event_time_and_provider_scope(
             )
             assert {"failed", "processing"} <= {e.review_state for e in events}
             await add_update(conn, seeded_provider.id, "A new saved update")
-            assert (await load_progress(conn, run, AS_OF)).outdated
+            assert (await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))).outdated
 
     asyncio.run(check())
 
@@ -304,8 +305,8 @@ def test_progress_citations_reject_forged_spans_and_other_run_evidence(
 async def other_provider(conn, provider):
     inserted = await (
         await conn.execute(
-            """INSERT INTO providers(creation_request_id,name,checklist_template_id)
-        VALUES (%s,'Dr. Other Synthetic',%s) RETURNING id""",
+            """INSERT INTO providers(creation_request_id,name,checklist_template_id,workspace_id)
+        VALUES (%s,'Dr. Other Synthetic',%s,(SELECT id FROM workspaces WHERE kind='permanent')) RETURNING id""",
             (uuid4(), provider.checklist_template_id),
         )
     ).fetchone()
@@ -316,7 +317,7 @@ async def other_provider(conn, provider):
     )
     from db.queries import fetch_provider
 
-    return await fetch_provider(conn, inserted["id"])
+    return await fetch_provider(conn, inserted["id"], workspace_id=await workspace_id(conn))
 
 
 def test_progress_rejects_cross_provider_profile_requirement_and_history(
@@ -384,7 +385,7 @@ def test_direct_edit_history_retains_before_after_versions_and_actual_time(
                     (uuid4(), seeded_provider.id, requirement.id),
                 )
             ).fetchone()
-            assert (await load_progress(conn, run, AS_OF)).outdated
+            assert (await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))).outdated
             next_run = await new_run(conn, seeded_provider)
             capture = await capture_progress(conn, next_run, seeded_provider, AS_OF)
             edit = next(e for e in capture.evidence if e.kind == "edit")
@@ -419,7 +420,7 @@ def test_omitted_old_history_changes_also_make_capture_outdated(
             await conn.execute(
                 "UPDATE updates SET processing_state='completed' WHERE id=%s", (oldest,)
             )
-            loaded = await load_progress(conn, run, AS_OF)
+            loaded = await load_progress(conn, run, AS_OF, workspace_id=await workspace_id(conn))
             assert loaded.outdated
             assert loaded.evidence == captured.evidence
 

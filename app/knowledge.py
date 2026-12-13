@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from app.auth_models import WorkspaceAccess
 from app.embeddings import EmbeddingClient, validate_vectors
 from app.knowledge_models import (
     DraftRequest,
@@ -16,6 +17,7 @@ from app.knowledge_models import (
     WithdrawRequest,
 )
 from app.repository.knowledge import KnowledgeRepository
+from app.rules.auth import require_owner
 from app.rules.knowledge import (
     JURISDICTION,
     SUPPORTED_TOPICS,
@@ -30,7 +32,8 @@ from app.rules.knowledge import (
 from app.source_extraction import extract_source
 
 
-def source_review_options(role: str) -> SourceReviewOptions:
+def source_review_options(role: str, access: WorkspaceAccess) -> SourceReviewOptions:
+    require_owner(access)
     require_manager(role)
     return SourceReviewOptions(
         topics=sorted(SUPPORTED_TOPICS),
@@ -65,6 +68,7 @@ async def read_original(
 async def read_operation(
     repo: KnowledgeRepository, operation_id: UUID, role: str
 ) -> OperationReceipt:
+    require_owner(repo.access)
     require_manager(role)
     return await repo.operation(operation_id)
 
@@ -72,6 +76,7 @@ async def read_operation(
 async def create_draft(
     repo: KnowledgeRepository, doc: int, req: DraftRequest, role: str
 ) -> OperationReceipt:
+    require_owner(repo.access)
     require_manager(role)
     raw = req.text.encode()
     return await repo.create_draft(
@@ -87,6 +92,7 @@ async def create_draft(
 async def edit_draft(
     repo: KnowledgeRepository, vid: int, req: EditDraftRequest, role: str
 ) -> OperationReceipt:
+    require_owner(repo.access)
     require_manager(role)
     digest = fingerprint("edit", vid, req)
     if saved := await repo.check_retry(req.operation_id, digest):
@@ -107,6 +113,7 @@ async def publish(
     role: str,
     client: EmbeddingClient,
 ) -> OperationReceipt:
+    require_owner(repo.access)
     require_manager(role)
     digest = fingerprint("publish", vid, req)
     captured = await repo.prepare_publication(vid, req.operation_id, digest)
@@ -124,6 +131,7 @@ async def publish(
 async def withdraw(
     repo: KnowledgeRepository, vid: int, req: WithdrawRequest, role: str
 ) -> OperationReceipt:
+    require_owner(repo.access)
     require_manager(role)
     return await repo.withdraw(vid, req, fingerprint("withdraw", vid, req))
 

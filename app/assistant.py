@@ -18,6 +18,7 @@ from app.assistant_models import (
     QuestionPlan,
     UnifiedTerminalDraft,
 )
+from app.auth_stream import scoped_sink
 from app.database import DatabaseUnavailable
 from app.embeddings import EmbeddingClient, EmbeddingUnavailable
 from app.generation import AgentConfigurationError
@@ -220,6 +221,7 @@ async def ask_unified(
     clock: QAClock,
     publish: AnswerSink | None = None,
 ) -> QuestionAnswer:
+    publish = scoped_sink(repo, publish)
     capture = await repo.capture(request, clock())
     if capture.mismatch:
         return await repo.finalize(

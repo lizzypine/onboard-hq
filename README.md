@@ -41,20 +41,57 @@ uv run mypy
 uv run pytest
 ```
 
-## Classroom demo authentication
+## Demo and personal login
 
-The application requires HTTP Basic authentication by default. Set
-`DEMO_PASSWORD` in the Cloud Run service's runtime environment and use the shared
-username `demo` in the browser's native prompt. Keep `APP_ENV=production` (the
-Docker default). Use the HTTPS service URL. Never put credentials in a URL,
-frontend code, Docker build arguments, or committed configuration; inject them at
-runtime. No login page or user accounts are involved.
+Use `/login` for both the shared `demo` account and the one personal account.
+Keep the existing `DEMO_PASSWORD`; passwords are compared exactly, including
+significant surrounding whitespace. Each independent demo browser gets its own
+fresh Dr. Kekoa Ejemplo checklist. Tabs in the same browser share the session.
+The demo banner explains that logout removes changes. Demo logout deletes that
+workspace, including additions, history, comments and custom choices. Abandoned
+demo sessions expire after eight hours; bounded cleanup runs at startup and every
+five minutes. Expired sessions cannot access data while awaiting deletion.
 
-The gate covers the dashboard, static files, all APIs, and both extraction and
-Ask AI requests. Missing, malformed, or incorrect credentials receive HTTP 401
-with a Basic challenge. If the password is missing, empty, or whitespace-only,
-protected requests receive a generic HTTP 503 and remain inaccessible. Passwords
-are compared exactly, including significant surrounding whitespace.
+Set `APP_ORIGIN` to the exact public HTTPS origin and `APP_ENV=production`
+(the Docker default). Cookies are Secure, HttpOnly and SameSite=Lax, with a fixed
+eight-hour expiry. Local development permits loopback HTTP with its own cookie
+name. Private requests also carry a captured session context, and writes require
+the matching Origin and request header. Basic credentials no longer authenticate.
+Logout revokes the server session; its invalid opaque cookie remains until the
+next login or expiry so a delayed logout response cannot erase a newer sign-in.
+Login assets and exact GET/HEAD `/healthz` are public; private responses are
+`no-store`. Missing demo configuration disables demo login independently of the
+personal account. Never put credentials in URLs, frontend code, build arguments,
+or committed configuration.
+
+After the coordinated migration and application rollout in
+[the cutover runbook](docs/database-cutover.md#demo-and-owner-login-cutover), privately
+create your personal account in a trusted interactive terminal:
+
+```sh
+uv run --env-file .env python -m app.accounts create-owner
+```
+
+Enter a username distinct from `demo` and a password of 15–128 characters twice;
+password input is hidden. This command has no password argument and refuses
+noninteractive or echoed input. The permanent account owns existing application
+data. Its saves survive logout, expiry and password recovery, and multiple
+browser sessions can share it. There is no registration page. To recover access:
+
+```sh
+uv run --env-file .env python -m app.accounts reset-password
+```
+
+Enter the same username and a new password. Reset revokes all personal sessions
+without deleting records. To run one bounded cleanup batch explicitly:
+
+```sh
+uv run --env-file .env python -m app.session_cleanup
+```
+
+Both accounts retain the simulated Manager/Non-manager switch. Only the personal
+account in Manager mode can administer shared licensing sources; demo users can
+read published licensing evidence. All onboarding data remains synthetic.
 
 For local development only, explicitly set `DEMO_AUTH_DISABLED=true` with
 `APP_ENV=development` in the ignored `.env` (or shell environment). An unset
@@ -68,10 +105,9 @@ It checks process liveness, not database, model, or credential readiness. Other
 paths and methods still require authentication. This follows Cloud Run's
 [HTTP health check requirements](https://docs.cloud.google.com/run/docs/configuring/healthchecks).
 
-Rebuild and redeploy the image after merging. Apply `DEMO_PASSWORD` as a runtime
-environment variable to the new Cloud Run revision. Restart/recreate the local
-server or container after changing authentication settings. The simulated
-Manager/Non-manager role switch remains independent of this shared demo gate.
+Merging does not migrate Neon, deploy the application, or create the real account.
+Those rollout actions require separate authorization. Restart/recreate the server
+or container after changing runtime authentication settings.
 
 ## Licensing citations
 
@@ -198,7 +234,7 @@ Unified answers require `20261129000100_qa_progress.sql`. The committed migratio
 and schema snapshot are tested on disposable PostgreSQL; they do not apply the
 migration to Neon. Obtain separate authorization, follow the existing backup and
 migration procedure, and restart the matching app before using the new question
-box against that database. Future user accounts and assignments remain separate.
+box against that database. Additional permanent accounts and assignments remain separate.
 
 To change a requirement, switch to **Manager** and click the requirement item.
 The **Edit requirement** dialog opens its shared status/date editor immediately,
@@ -506,7 +542,7 @@ and application restarts. A stale or already-reviewed suggestion cannot overwrit
 newer progress; refresh or reanalyze before approving. A failed or interrupted
 analysis remains visible and creates no reviewable partial suggestions. Retrying the
 same request ID does not repeat analysis; editing/submitting a new proposal creates
-a new request. Real accounts, post-creation requirement additions/removals, and
+a new request. Additional permanent accounts, post-creation requirement additions/removals, and
 semantic routing remain outside scope. Provider-type templates are separate from individual checklists;
 template edits do not silently change established checklists.
 

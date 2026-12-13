@@ -15,6 +15,7 @@ from app.repository import RecordNotFound
 from app.repository.providers import ProviderRepository
 from db.queries import fetch_provider
 from db.seed import KEKOA_CREATION_REQUEST_ID, seed_synthetic
+from tests.auth_fixtures import operator_access, workspace_id
 from tests.database import ROOT
 from tests.fixtures.current_database import configure_catalog
 
@@ -32,7 +33,7 @@ def read(url, provider_id=None):
                 ).fetchone()
                 assert row is not None
                 selected = row["id"]
-            return await fetch_provider(conn, selected)
+            return await fetch_provider(conn, selected, workspace_id=await workspace_id(conn))
 
     return asyncio.run(query())
 
@@ -74,7 +75,7 @@ def test_query_keeps_other_provider_types_and_checklists_separate(db_url):
 
     async def create():
         async with create_pool(db_url) as pool:
-            return await ProviderRepository(pool).create_from_template(
+            return await ProviderRepository(pool, operator_access(pool)).create_from_template(
                 CreateProviderRequest(
                     creation_request_id=uuid4(),
                     name="Other Fictional Provider",

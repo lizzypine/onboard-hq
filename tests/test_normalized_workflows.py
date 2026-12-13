@@ -23,6 +23,7 @@ from app.repository.reviews import ReviewRepository
 from app.repository.updates import UpdateRepository
 from app.rules.provider_state import ProviderArchivedConflict
 from app.rules.review import ReviewConflict
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database, migrate_test_database
 
 
@@ -30,7 +31,7 @@ async def provider_fixture(pool):
     template = await CatalogRepository(pool).ensure_version(
         "Dentist", ["Drug screening"], template_version=1
     )
-    return await ProviderRepository(pool).create_from_template(
+    return await ProviderRepository(pool, operator_access(pool)).create_from_template(
         CreateProviderRequest(
             creation_request_id=uuid4(),
             name="Synthetic",
@@ -47,7 +48,7 @@ def test_captured_context_review_staleness_and_manual_retry_share_one_counter():
         async with create_pool(url) as pool:
             provider = await provider_fixture(pool)
             requirement = provider.requirements[0]
-            updates, edits = UpdateRepository(pool), ChecklistRepository(pool)
+            updates, edits = UpdateRepository(pool, operator_access(pool)), ChecklistRepository(pool, operator_access(pool))
             claim = await updates.claim(
                 SubmitUpdateRequest(
                     provider_id=provider.id,
@@ -85,7 +86,7 @@ def test_captured_context_review_staleness_and_manual_retry_share_one_counter():
             )
             assert saved.ambiguities == ["Confirm date"]
             with pytest.raises(ReviewConflict):
-                await ReviewRepository(pool).decide(
+                await ReviewRepository(pool, operator_access(pool)).decide(
                     saved.suggestions[0].id, ReviewRequest(action="approve")
                 )
             second = await updates.claim(
@@ -108,14 +109,14 @@ def test_captured_context_review_staleness_and_manual_retry_share_one_counter():
                     ],
                 ),
             )
-            await ReviewRepository(pool).decide(
+            await ReviewRepository(pool, operator_access(pool)).decide(
                 completed.suggestions[0].id, ReviewRequest(action="approve")
             )
             retry = await edits.edit(provider.id, requirement.id, edit_request)
             assert (
                 retry.id == event.id and retry.operation_id == edit_request.operation_id
             )
-            current = await ProviderRepository(pool).get_provider(provider.id)
+            current = await ProviderRepository(pool, operator_access(pool)).get_provider(provider.id)
             assert (
                 current.requirements[0].status,
                 current.requirements[0].version,
@@ -134,7 +135,7 @@ def test_archived_provider_blocks_new_progress_but_inflight_evidence_can_finish(
     async def scenario(url):
         async with create_pool(url) as pool:
             provider = await provider_fixture(pool)
-            updates = UpdateRepository(pool)
+            updates = UpdateRepository(pool, operator_access(pool))
             claim = await updates.claim(
                 SubmitUpdateRequest(
                     provider_id=provider.id,
@@ -169,11 +170,11 @@ def test_archived_provider_blocks_new_progress_but_inflight_evidence_can_finish(
                     )
                 )
             with pytest.raises(ProviderArchivedConflict):
-                await ReviewRepository(pool).decide(
+                await ReviewRepository(pool, operator_access(pool)).decide(
                     saved.suggestions[0].id, ReviewRequest(action="reject")
                 )
             with pytest.raises(ProviderArchivedConflict):
-                await ChecklistRepository(pool).edit(
+                await ChecklistRepository(pool, operator_access(pool)).edit(
                     provider.id,
                     provider.requirements[0].id,
                     ChecklistEditRequest(

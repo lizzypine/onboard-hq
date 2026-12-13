@@ -47,6 +47,40 @@ $$;
 
 
 --
+-- Name: derive_provider_workspace(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.derive_provider_workspace() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.workspace_id IS NULL AND NEW.provider_id IS NOT NULL THEN
+        SELECT workspace_id INTO NEW.workspace_id FROM providers WHERE id=NEW.provider_id;
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: guard_definition_scope(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_definition_scope() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE definition_owner integer; provider_owner integer;
+BEGIN
+    SELECT workspace_id INTO definition_owner FROM requirement_definitions WHERE id=NEW.requirement_definition_id FOR KEY SHARE;
+    IF definition_owner IS NULL THEN RETURN NEW; END IF;
+    IF TG_TABLE_NAME='requirements' THEN
+        SELECT workspace_id INTO provider_owner FROM providers WHERE id=NEW.provider_id FOR KEY SHARE;
+        IF definition_owner=provider_owner THEN RETURN NEW; END IF;
+    END IF;
+    RAISE EXCEPTION 'Requirement definition is outside this scope.' USING ERRCODE='23503';
+END $$;
+
+
+--
 -- Name: knowledge_draft_children(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -100,6 +134,30 @@ CREATE FUNCTION public.knowledge_reject_change() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN RAISE EXCEPTION 'Retained knowledge evidence is immutable'; END $$;
+
+
+--
+-- Name: preserve_auth_identity(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preserve_auth_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_TABLE_NAME='workspaces' THEN
+        IF ROW(NEW.id,NEW.kind) IS DISTINCT FROM ROW(OLD.id,OLD.kind) THEN
+            RAISE EXCEPTION 'Workspace identity is immutable.' USING ERRCODE='23514';
+        END IF;
+    ELSIF TG_TABLE_NAME='auth_sessions' THEN
+        IF ROW(NEW.id,NEW.context_id,NEW.token_digest,NEW.workspace_id,NEW.workspace_kind,NEW.owner_account_id,NEW.credential_version)
+            IS DISTINCT FROM ROW(OLD.id,OLD.context_id,OLD.token_digest,OLD.workspace_id,OLD.workspace_kind,OLD.owner_account_id,OLD.credential_version) THEN
+            RAISE EXCEPTION 'Session identity is immutable.' USING ERRCODE='23514';
+        END IF;
+    ELSIF ROW(NEW.id,NEW.username) IS DISTINCT FROM ROW(OLD.id,OLD.username) THEN
+        RAISE EXCEPTION 'Account identity is immutable.' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
 
 
 --
@@ -189,11 +247,12 @@ CREATE FUNCTION public.preserve_status_choice() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-    IF TG_OP='DELETE' AND OLD.provider_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM public.providers WHERE id=OLD.provider_id) THEN RETURN OLD; END IF;
+    IF TG_OP='DELETE' AND (
+        NOT EXISTS(SELECT FROM workspaces WHERE id=OLD.workspace_id)
+        OR (OLD.provider_id IS NOT NULL AND NOT EXISTS(SELECT FROM providers WHERE id=OLD.provider_id))
+    ) THEN RETURN OLD; END IF;
     RAISE EXCEPTION 'Status choices are immutable.';
-END;
-$$;
+END $$;
 
 
 --
@@ -231,6 +290,21 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+
+--
+-- Name: preserve_workspace_owner(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preserve_workspace_owner() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id THEN
+        RAISE EXCEPTION 'Workspace ownership is immutable.' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
 
 
 --
@@ -341,9 +415,91 @@ BEGIN
 END $$;
 
 
+--
+-- Name: require_demo_session(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.require_demo_session() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE scope_id integer;
+BEGIN
+    IF TG_TABLE_NAME='workspaces' THEN scope_id:=NEW.id;
+    ELSIF TG_OP='DELETE' THEN scope_id:=OLD.workspace_id;
+    ELSE scope_id:=NEW.workspace_id;
+    END IF;
+    IF EXISTS(SELECT FROM workspaces WHERE id=scope_id AND kind='demo')
+       AND (SELECT count(*) FROM auth_sessions WHERE workspace_id=scope_id)<>1 THEN
+        RAISE EXCEPTION 'A demo workspace requires exactly one session.' USING ERRCODE='23514';
+    END IF;
+    RETURN NULL;
+END $$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: auth_login_windows; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_login_windows (
+    bucket text NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    attempts integer NOT NULL,
+    CONSTRAINT auth_login_windows_attempts_check CHECK ((attempts > 0)),
+    CONSTRAINT auth_login_windows_bucket_check CHECK ((bucket = ANY (ARRAY['all'::text, 'demo'::text, 'owner'::text])))
+);
+
+
+--
+-- Name: TABLE auth_login_windows; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.auth_login_windows IS 'Bounded shared login-attempt counters with no credential payloads.';
+
+
+--
+-- Name: auth_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_sessions (
+    id integer NOT NULL,
+    context_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    token_digest bytea NOT NULL,
+    workspace_id integer NOT NULL,
+    workspace_kind text NOT NULL,
+    owner_account_id integer,
+    credential_version integer,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT auth_sessions_check CHECK ((expires_at > created_at)),
+    CONSTRAINT auth_sessions_check1 CHECK ((((workspace_kind = 'demo'::text) AND (owner_account_id IS NULL) AND (credential_version IS NULL)) OR ((workspace_kind = 'permanent'::text) AND (owner_account_id IS NOT NULL) AND (credential_version IS NOT NULL) AND (credential_version > 0)))),
+    CONSTRAINT auth_sessions_token_digest_check CHECK ((octet_length(token_digest) = 32))
+);
+
+
+--
+-- Name: TABLE auth_sessions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.auth_sessions IS 'Revocable opaque-token digests and captured browser session identities.';
+
+
+--
+-- Name: auth_sessions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.auth_sessions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.auth_sessions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
 
 --
 -- Name: checklist_edits; Type: TABLE; Schema: public; Owner: -
@@ -365,6 +521,7 @@ CREATE TABLE public.checklist_edits (
     reviewer_role text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     comment text,
+    workspace_id integer NOT NULL,
     CONSTRAINT checklist_edits_applied_status_check CHECK ((btrim(applied_status) <> ''::text)),
     CONSTRAINT checklist_edits_check CHECK ((resulting_version = (expected_version + 1))),
     CONSTRAINT checklist_edits_check1 CHECK ((((previous_status IS DISTINCT FROM applied_status) OR (previous_scheduled_date IS DISTINCT FROM applied_scheduled_date)) OR (previous_deadline IS DISTINCT FROM applied_deadline))),
@@ -720,6 +877,48 @@ ALTER TABLE public.knowledge_versions ALTER COLUMN id ADD GENERATED ALWAYS AS ID
 
 
 --
+-- Name: owner_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_accounts (
+    id integer NOT NULL,
+    singleton boolean DEFAULT true NOT NULL,
+    username text NOT NULL,
+    password_hash text NOT NULL,
+    credential_version integer DEFAULT 1 NOT NULL,
+    workspace_id integer NOT NULL,
+    workspace_kind text DEFAULT 'permanent'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT owner_accounts_credential_version_check CHECK ((credential_version > 0)),
+    CONSTRAINT owner_accounts_password_hash_check CHECK ((btrim(password_hash) <> ''::text)),
+    CONSTRAINT owner_accounts_singleton_check CHECK (singleton),
+    CONSTRAINT owner_accounts_username_check CHECK (((username ~ '^[a-z0-9._-]{3,64}$'::text) AND (username <> 'demo'::text))),
+    CONSTRAINT owner_accounts_workspace_kind_check CHECK ((workspace_kind = 'permanent'::text))
+);
+
+
+--
+-- Name: TABLE owner_accounts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.owner_accounts IS 'Privately provisioned singleton account with an encoded password hash.';
+
+
+--
+-- Name: owner_accounts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.owner_accounts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.owner_accounts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: provider_types; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -762,6 +961,7 @@ CREATE TABLE public.providers (
     checklist_template_id integer NOT NULL,
     proposed_start_date date,
     archived_at timestamp with time zone,
+    workspace_id integer NOT NULL,
     CONSTRAINT providers_name_check CHECK ((btrim(name) <> ''::text))
 );
 
@@ -1141,6 +1341,7 @@ CREATE TABLE public.requirement_comments (
     comment text NOT NULL,
     author_role text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    workspace_id integer NOT NULL,
     CONSTRAINT requirement_comments_author_role_check CHECK ((author_role = ANY (ARRAY['proposer'::text, 'manager'::text]))),
     CONSTRAINT requirement_comments_comment_check CHECK (((comment !~ '^[[:space:]]|[[:space:]]$'::text) AND ((length(comment) >= 1) AND (length(comment) <= 2000)) AND (comment ~ '[^[:space:]]'::text)))
 );
@@ -1174,6 +1375,7 @@ ALTER TABLE public.requirement_comments ALTER COLUMN id ADD GENERATED ALWAYS AS 
 CREATE TABLE public.requirement_definitions (
     id integer NOT NULL,
     name text NOT NULL,
+    workspace_id integer,
     CONSTRAINT requirement_definitions_name_check CHECK ((btrim(name) <> ''::text))
 );
 
@@ -1328,6 +1530,7 @@ CREATE TABLE public.status_choices (
     requirement_id integer,
     reviewer_role text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    workspace_id integer NOT NULL,
     CONSTRAINT status_choices_check CHECK ((((scope = 'global'::text) AND (provider_id IS NULL) AND (requirement_id IS NULL)) OR ((scope = 'requirement'::text) AND (provider_id IS NOT NULL) AND (requirement_id IS NOT NULL)))),
     CONSTRAINT status_choices_label_check CHECK ((((length(label) >= 1) AND (length(label) <= 80)) AND ((label COLLATE pg_unicode_fast) !~ '^[[:space:]]|[[:space:]]$'::text) AND ((label COLLATE pg_unicode_fast) !~ '[[:cntrl:]\u0080-\u009f\u2028\u2029]'::text) AND (casefold((label COLLATE pg_unicode_fast)) <> ALL (ARRAY['outstanding'::text, 'pending'::text, 'scheduled'::text, 'submitted'::text, 'incomplete'::text, 'signed'::text, 'received'::text, 'completed'::text, 'approved'::text, 'sent to candidate'::text])))),
     CONSTRAINT status_choices_reviewer_role_check CHECK ((reviewer_role = 'manager'::text))
@@ -1487,6 +1690,7 @@ CREATE TABLE public.updates (
     failure_category text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     completed_at timestamp with time zone,
+    workspace_id integer NOT NULL,
     CONSTRAINT updates_check CHECK (((processing_state = 'failed'::text) = (failure_category IS NOT NULL))),
     CONSTRAINT updates_failure_category_check CHECK ((failure_category = ANY (ARRAY['configuration'::text, 'timeout'::text, 'model'::text]))),
     CONSTRAINT updates_original_text_check CHECK ((btrim(original_text) <> ''::text)),
@@ -1516,6 +1720,71 @@ ALTER TABLE public.updates ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: workspaces; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workspaces (
+    id integer NOT NULL,
+    kind text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT workspaces_kind_check CHECK ((kind = ANY (ARRAY['demo'::text, 'permanent'::text])))
+);
+
+
+--
+-- Name: TABLE workspaces; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.workspaces IS 'One isolated temporary demo or permanent owner dataset.';
+
+
+--
+-- Name: workspaces_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.workspaces ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.workspaces_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: auth_login_windows auth_login_windows_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_login_windows
+    ADD CONSTRAINT auth_login_windows_pkey PRIMARY KEY (bucket, window_start);
+
+
+--
+-- Name: auth_sessions auth_sessions_context_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_context_id_key UNIQUE (context_id);
+
+
+--
+-- Name: auth_sessions auth_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: auth_sessions auth_sessions_token_digest_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_token_digest_key UNIQUE (token_digest);
+
+
+--
 -- Name: checklist_edits checklist_edits_id_provider_id_requirement_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1524,19 +1793,19 @@ ALTER TABLE ONLY public.checklist_edits
 
 
 --
--- Name: checklist_edits checklist_edits_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.checklist_edits
-    ADD CONSTRAINT checklist_edits_operation_id_key UNIQUE (operation_id);
-
-
---
 -- Name: checklist_edits checklist_edits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.checklist_edits
     ADD CONSTRAINT checklist_edits_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: checklist_edits checklist_edits_workspace_id_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checklist_edits
+    ADD CONSTRAINT checklist_edits_workspace_id_operation_id_key UNIQUE (workspace_id, operation_id);
 
 
 --
@@ -1676,19 +1945,43 @@ ALTER TABLE ONLY public.knowledge_versions
 
 
 --
+-- Name: owner_accounts owner_accounts_id_workspace_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_id_workspace_id_key UNIQUE (id, workspace_id);
+
+
+--
+-- Name: owner_accounts owner_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_accounts owner_accounts_singleton_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_singleton_key UNIQUE (singleton);
+
+
+--
+-- Name: owner_accounts owner_accounts_username_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_username_key UNIQUE (username);
+
+
+--
 -- Name: provider_types provider_types_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.provider_types
     ADD CONSTRAINT provider_types_pkey PRIMARY KEY (id);
-
-
---
--- Name: providers providers_creation_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.providers
-    ADD CONSTRAINT providers_creation_request_id_key UNIQUE (creation_request_id);
 
 
 --
@@ -1700,11 +1993,27 @@ ALTER TABLE ONLY public.providers
 
 
 --
+-- Name: providers providers_id_workspace_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.providers
+    ADD CONSTRAINT providers_id_workspace_id_key UNIQUE (id, workspace_id);
+
+
+--
 -- Name: providers providers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.providers
     ADD CONSTRAINT providers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: providers providers_workspace_id_creation_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.providers
+    ADD CONSTRAINT providers_workspace_id_creation_request_id_key UNIQUE (workspace_id, creation_request_id);
 
 
 --
@@ -1884,19 +2193,19 @@ ALTER TABLE ONLY public.qa_runs
 
 
 --
--- Name: requirement_comments requirement_comments_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.requirement_comments
-    ADD CONSTRAINT requirement_comments_operation_id_key UNIQUE (operation_id);
-
-
---
 -- Name: requirement_comments requirement_comments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.requirement_comments
     ADD CONSTRAINT requirement_comments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: requirement_comments requirement_comments_workspace_id_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_comments
+    ADD CONSTRAINT requirement_comments_workspace_id_operation_id_key UNIQUE (workspace_id, operation_id);
 
 
 --
@@ -1972,19 +2281,19 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
--- Name: status_choices status_choices_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.status_choices
-    ADD CONSTRAINT status_choices_operation_id_key UNIQUE (operation_id);
-
-
---
 -- Name: status_choices status_choices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.status_choices
     ADD CONSTRAINT status_choices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: status_choices status_choices_workspace_id_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_workspace_id_operation_id_key UNIQUE (workspace_id, operation_id);
 
 
 --
@@ -2044,11 +2353,55 @@ ALTER TABLE ONLY public.updates
 
 
 --
--- Name: updates updates_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: updates updates_workspace_id_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.updates
-    ADD CONSTRAINT updates_request_id_key UNIQUE (request_id);
+    ADD CONSTRAINT updates_workspace_id_request_id_key UNIQUE (workspace_id, request_id);
+
+
+--
+-- Name: workspaces workspaces_id_kind_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspaces
+    ADD CONSTRAINT workspaces_id_kind_key UNIQUE (id, kind);
+
+
+--
+-- Name: workspaces workspaces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workspaces
+    ADD CONSTRAINT workspaces_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: auth_session_account; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX auth_session_account ON public.auth_sessions USING btree (owner_account_id) WHERE (owner_account_id IS NOT NULL);
+
+
+--
+-- Name: auth_session_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX auth_session_expiry ON public.auth_sessions USING btree (expires_at, id);
+
+
+--
+-- Name: auth_session_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX auth_session_kind ON public.auth_sessions USING btree (workspace_kind);
+
+
+--
+-- Name: auth_session_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX auth_session_workspace ON public.auth_sessions USING btree (workspace_id);
 
 
 --
@@ -2122,10 +2475,38 @@ CREATE INDEX knowledge_versions_document ON public.knowledge_versions USING btre
 
 
 --
+-- Name: one_demo_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX one_demo_session ON public.auth_sessions USING btree (workspace_id) WHERE (workspace_kind = 'demo'::text);
+
+
+--
+-- Name: one_permanent_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX one_permanent_workspace ON public.workspaces USING btree (kind) WHERE (kind = 'permanent'::text);
+
+
+--
 -- Name: one_published_version; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX one_published_version ON public.knowledge_versions USING btree (document_id) WHERE (status = 'published'::text);
+
+
+--
+-- Name: owner_account_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX owner_account_kind ON public.owner_accounts USING btree (workspace_kind);
+
+
+--
+-- Name: owner_account_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX owner_account_workspace ON public.owner_accounts USING btree (workspace_id);
 
 
 --
@@ -2360,10 +2741,17 @@ CREATE INDEX requirement_comments_requirement ON public.requirement_comments USI
 
 
 --
--- Name: requirement_definitions_normalized_name; Type: INDEX; Schema: public; Owner: -
+-- Name: requirement_definitions_private_name; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX requirement_definitions_normalized_name ON public.requirement_definitions USING btree (lower(btrim(name)));
+CREATE UNIQUE INDEX requirement_definitions_private_name ON public.requirement_definitions USING btree (workspace_id, lower(btrim(name))) WHERE (workspace_id IS NOT NULL);
+
+
+--
+-- Name: requirement_definitions_shared_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX requirement_definitions_shared_name ON public.requirement_definitions USING btree (lower(btrim(name))) WHERE (workspace_id IS NULL);
 
 
 --
@@ -2391,7 +2779,7 @@ CREATE INDEX requirements_membership ON public.requirements USING btree (checkli
 -- Name: status_choices_global_label; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX status_choices_global_label ON public.status_choices USING btree (casefold((label COLLATE pg_unicode_fast))) WHERE (scope = 'global'::text);
+CREATE UNIQUE INDEX status_choices_global_label ON public.status_choices USING btree (workspace_id, casefold((label COLLATE pg_unicode_fast))) WHERE (scope = 'global'::text);
 
 
 --
@@ -2465,6 +2853,34 @@ CREATE INDEX updates_provider_created ON public.updates USING btree (provider_id
 
 
 --
+-- Name: checklist_edits derive_provider_workspace; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER derive_provider_workspace BEFORE INSERT ON public.checklist_edits FOR EACH ROW EXECUTE FUNCTION public.derive_provider_workspace();
+
+
+--
+-- Name: requirement_comments derive_provider_workspace; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER derive_provider_workspace BEFORE INSERT ON public.requirement_comments FOR EACH ROW EXECUTE FUNCTION public.derive_provider_workspace();
+
+
+--
+-- Name: status_choices derive_provider_workspace; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER derive_provider_workspace BEFORE INSERT ON public.status_choices FOR EACH ROW EXECUTE FUNCTION public.derive_provider_workspace();
+
+
+--
+-- Name: updates derive_provider_workspace; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER derive_provider_workspace BEFORE INSERT ON public.updates FOR EACH ROW EXECUTE FUNCTION public.derive_provider_workspace();
+
+
+--
 -- Name: knowledge_chunks draft_chunks; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2493,6 +2909,27 @@ CREATE TRIGGER freeze_version BEFORE INSERT OR DELETE OR UPDATE ON public.knowle
 
 
 --
+-- Name: requirement_knowledge_links guard_definition_scope; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER guard_definition_scope BEFORE INSERT OR UPDATE ON public.requirement_knowledge_links FOR EACH ROW EXECUTE FUNCTION public.guard_definition_scope();
+
+
+--
+-- Name: requirements guard_definition_scope; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER guard_definition_scope BEFORE INSERT OR UPDATE ON public.requirements FOR EACH ROW EXECUTE FUNCTION public.guard_definition_scope();
+
+
+--
+-- Name: template_requirements guard_definition_scope; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER guard_definition_scope BEFORE INSERT OR UPDATE ON public.template_requirements FOR EACH ROW EXECUTE FUNCTION public.guard_definition_scope();
+
+
+--
 -- Name: knowledge_documents immutable_documents; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2518,6 +2955,27 @@ CREATE TRIGGER immutable_operations BEFORE DELETE OR UPDATE ON public.knowledge_
 --
 
 CREATE TRIGGER immutable_spaces BEFORE DELETE OR UPDATE ON public.embedding_spaces FOR EACH ROW EXECUTE FUNCTION public.knowledge_reject_change();
+
+
+--
+-- Name: auth_sessions preserve_auth_identity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_auth_identity BEFORE UPDATE ON public.auth_sessions FOR EACH ROW EXECUTE FUNCTION public.preserve_auth_identity();
+
+
+--
+-- Name: owner_accounts preserve_auth_identity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_auth_identity BEFORE UPDATE ON public.owner_accounts FOR EACH ROW EXECUTE FUNCTION public.preserve_auth_identity();
+
+
+--
+-- Name: workspaces preserve_auth_identity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_auth_identity BEFORE UPDATE ON public.workspaces FOR EACH ROW EXECUTE FUNCTION public.preserve_auth_identity();
 
 
 --
@@ -2581,6 +3039,55 @@ CREATE TRIGGER preserve_template_membership BEFORE INSERT OR DELETE OR UPDATE ON
 --
 
 CREATE TRIGGER preserve_type_label BEFORE UPDATE ON public.provider_types FOR EACH ROW EXECUTE FUNCTION public.preserve_catalog_label();
+
+
+--
+-- Name: checklist_edits preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.checklist_edits FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: owner_accounts preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.owner_accounts FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: providers preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.providers FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: requirement_comments preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.requirement_comments FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: requirement_definitions preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.requirement_definitions FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: status_choices preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.status_choices FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
+
+
+--
+-- Name: updates preserve_workspace_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_workspace_owner BEFORE UPDATE ON public.updates FOR EACH ROW EXECUTE FUNCTION public.preserve_workspace_owner();
 
 
 --
@@ -2672,6 +3179,44 @@ CREATE TRIGGER qa_run_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_runs 
 --
 
 CREATE TRIGGER qa_topic_guard BEFORE INSERT OR DELETE OR UPDATE ON public.qa_run_topics FOR EACH ROW EXECUTE FUNCTION public.qa_evidence_guard();
+
+
+--
+-- Name: auth_sessions require_demo_session; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER require_demo_session AFTER INSERT OR DELETE OR UPDATE ON public.auth_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_demo_session();
+
+
+--
+-- Name: workspaces require_demo_session; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER require_demo_session AFTER INSERT OR UPDATE ON public.workspaces DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_demo_session();
+
+
+--
+-- Name: auth_sessions auth_sessions_owner_account_id_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_owner_account_id_workspace_id_fkey FOREIGN KEY (owner_account_id, workspace_id) REFERENCES public.owner_accounts(id, workspace_id) ON DELETE CASCADE;
+
+
+--
+-- Name: auth_sessions auth_sessions_workspace_id_workspace_kind_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_workspace_id_workspace_kind_fkey FOREIGN KEY (workspace_id, workspace_kind) REFERENCES public.workspaces(id, kind) ON DELETE CASCADE;
+
+
+--
+-- Name: checklist_edits checklist_edits_provider_id_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checklist_edits
+    ADD CONSTRAINT checklist_edits_provider_id_workspace_id_fkey FOREIGN KEY (provider_id, workspace_id) REFERENCES public.providers(id, workspace_id) ON DELETE CASCADE;
 
 
 --
@@ -2771,11 +3316,27 @@ ALTER TABLE ONLY public.knowledge_versions
 
 
 --
+-- Name: owner_accounts owner_accounts_workspace_id_workspace_kind_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_workspace_id_workspace_kind_fkey FOREIGN KEY (workspace_id, workspace_kind) REFERENCES public.workspaces(id, kind) ON DELETE RESTRICT;
+
+
+--
 -- Name: providers providers_checklist_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.providers
     ADD CONSTRAINT providers_checklist_template_id_fkey FOREIGN KEY (checklist_template_id) REFERENCES public.checklist_templates(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: providers providers_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.providers
+    ADD CONSTRAINT providers_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE;
 
 
 --
@@ -3003,11 +3564,27 @@ ALTER TABLE ONLY public.qa_runs
 
 
 --
+-- Name: requirement_comments requirement_comments_provider_id_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_comments
+    ADD CONSTRAINT requirement_comments_provider_id_workspace_id_fkey FOREIGN KEY (provider_id, workspace_id) REFERENCES public.providers(id, workspace_id) ON DELETE CASCADE;
+
+
+--
 -- Name: requirement_comments requirement_comments_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.requirement_comments
     ADD CONSTRAINT requirement_comments_requirement_id_provider_id_fkey FOREIGN KEY (requirement_id, provider_id) REFERENCES public.requirements(id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: requirement_definitions requirement_definitions_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requirement_definitions
+    ADD CONSTRAINT requirement_definitions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE RESTRICT;
 
 
 --
@@ -3067,11 +3644,27 @@ ALTER TABLE ONLY public.review_decisions
 
 
 --
+-- Name: status_choices status_choices_provider_id_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_provider_id_workspace_id_fkey FOREIGN KEY (provider_id, workspace_id) REFERENCES public.providers(id, workspace_id) ON DELETE CASCADE;
+
+
+--
 -- Name: status_choices status_choices_requirement_id_provider_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.status_choices
     ADD CONSTRAINT status_choices_requirement_id_provider_id_fkey FOREIGN KEY (requirement_id, provider_id) REFERENCES public.requirements(id, provider_id) ON DELETE CASCADE;
+
+
+--
+-- Name: status_choices status_choices_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_choices
+    ADD CONSTRAINT status_choices_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(id) ON DELETE CASCADE;
 
 
 --
@@ -3139,6 +3732,14 @@ ALTER TABLE ONLY public.updates
 
 
 --
+-- Name: updates updates_provider_id_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.updates
+    ADD CONSTRAINT updates_provider_id_workspace_id_fkey FOREIGN KEY (provider_id, workspace_id) REFERENCES public.providers(id, workspace_id) ON DELETE CASCADE;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
@@ -3159,4 +3760,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261122000300'),
     ('20261129000100'),
     ('20261130000100'),
-    ('20261130000200');
+    ('20261130000200'),
+    ('20261212000100');

@@ -15,6 +15,7 @@ from app.assistant_agent import (
 )
 from app.embeddings import get_embedding_client
 from app.main import app
+from tests.auth_fixtures import operator_access
 from tests.knowledge_fixtures import BrokenEmbeddings
 from tests.test_qa import ask, ask_body
 
@@ -184,7 +185,7 @@ def test_unified_outbound_stages_release_the_only_database_connection(
                 mode="unified",
             )
             arguments = (
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 request,
                 BrokenEmbeddings(),
                 lambda: build_qa_agent(
@@ -347,7 +348,7 @@ def test_rejected_clause_is_not_endorsed_by_another_requirements_approved_review
 
     async def read_events():
         async with create_pool(db_url) as pool:
-            context = await QARepository(pool).capture(
+            context = await QARepository(pool, operator_access(pool)).capture(
                 AskRequest(**ask_body(seeded_provider, mode="unified")),
                 date(2026, 11, 11),
             )

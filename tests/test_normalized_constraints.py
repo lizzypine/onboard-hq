@@ -10,6 +10,7 @@ from app.database import create_pool
 from app.models import SubmitUpdateRequest
 from app.repository.catalog import CatalogRepository
 from app.repository.updates import UpdateRepository
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database, migrate_test_database
 from tests.test_normalized_workflows import provider_fixture
 
@@ -21,7 +22,7 @@ def test_target_rejects_wrong_owners_versions_duplicates_and_invalid_values():
             future = await CatalogRepository(pool).ensure_version(
                 "Dentist", ["Drug screening", "Offer letter"], template_version=2
             )
-            update = await UpdateRepository(pool).claim(
+            update = await UpdateRepository(pool, operator_access(pool)).claim(
                 SubmitUpdateRequest(
                     provider_id=first.id, request_id=uuid4(), update_text="Synthetic"
                 )
@@ -86,8 +87,8 @@ def test_target_rejects_wrong_owners_versions_duplicates_and_invalid_values():
                 ).fetchall()
                 assert {row["confdeltype"]: row["n"] for row in policies} == {
                     "a": 1,
-                    "c": 33,
-                    "r": 24,
+                    "c": 41,
+                    "r": 26,
                 }
                 collections = await (
                     await conn.execute(
@@ -100,7 +101,7 @@ def test_target_rejects_wrong_owners_versions_duplicates_and_invalid_values():
                         "SELECT table_name,data_type,identity_generation FROM information_schema.columns WHERE table_schema='public' AND column_name='id'"
                     )
                 ).fetchall()
-                assert len(ids) == 18
+                assert len(ids) == 21
                 assert all(
                     row["data_type"] == "integer"
                     and row["identity_generation"] == "ALWAYS"

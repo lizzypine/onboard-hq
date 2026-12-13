@@ -5,6 +5,7 @@ import base64
 from playwright.sync_api import expect, sync_playwright
 
 from tests.e2e.conftest import AppServer
+from tests.e2e.test_login_sessions import sign_in
 
 
 def test_browser_authentication_covers_page_assets_api_and_model(
@@ -21,21 +22,18 @@ def test_browser_authentication_covers_page_assets_api_and_model(
                 http_credentials={"username": "demo", "password": "wrong"}
             )
             browser = engine.chromium.launch()
-            context = browser.new_context(
-                http_credentials={"username": "demo", "password": password}
-            )
+            context = browser.new_context()
             try:
-                denied = unauthenticated.get(server.url)
+                denied = unauthenticated.get(server.url + "/providers")
                 assert denied.status == 401
-                assert "Basic" in denied.headers["www-authenticate"]
-                assert incorrect.get(server.url).status == 401
+                assert incorrect.get(server.url + "/providers").status == 401
                 assert unauthenticated.get(server.url + "/healthz").status == 200
                 for path in ["/updates/analyze", "/qa/ask"]:
                     assert (
                         unauthenticated.post(server.url + path, data={}).status == 401
                     )
                 page = context.new_page()
-                assert page.goto(server.url).status == 200
+                sign_in(page, server.url)
                 expect(
                     page.get_by_role("button", name="Analyze update")
                 ).to_be_enabled()
@@ -43,7 +41,8 @@ def test_browser_authentication_covers_page_assets_api_and_model(
                     context.request.get(server.url + "/static/favicon.svg").status
                     == 200
                 )
-                assert context.request.get(server.url + "/providers").status == 200
+                info = context.request.get(server.url + "/auth/session").json()
+                assert context.request.get(server.url + "/providers", headers={"X-Session-Context": info["context_id"]}).status == 200
                 page.get_by_role("button", name="Ask AI", exact=True).click()
                 dialog = page.get_by_role("dialog", name="Ask AI", exact=True)
                 dialog.get_by_label("What would you like to know?").fill(

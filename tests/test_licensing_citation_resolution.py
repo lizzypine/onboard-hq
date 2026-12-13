@@ -22,6 +22,7 @@ from app.qa_models import (
 )
 from app.repository.qa import QARepository
 from app.rules.qa import InvalidAnswer, resolve_licensing_citations, validate_answer
+from tests.auth_fixtures import operator_access
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.test_qa import QUOTE, evidence, publish_text, supported
 
@@ -52,7 +53,7 @@ def test_excerpt_selection_has_server_measured_unicode_offsets(
                 snapshots.append(answer)
 
             answer = await ask_question(
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 AskRequest(
                     request_id=uuid4(),
                     provider_id=seeded_provider.id,

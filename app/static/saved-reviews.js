@@ -1,10 +1,12 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 const key = "onboard-hq:pending-review:v1";
 
 function restore() {
   try {
-    const value = JSON.parse(sessionStorage.getItem(key));
+    const value = JSON.parse(recoveryStorage().getItem(key));
     if (value && [value.providerId, value.updateId, value.suggestionId].every(id => Number.isSafeInteger(id) && id > 0)
         && value.role === "manager" && ["approve", "correct", "reject"].includes(value.body?.action)
         && (value.body.comment === undefined || value.body.comment === null
@@ -30,8 +32,8 @@ export function setupSavedReviews({api, getProvider, getRole, getHistory, setBus
 
   function remember() {
     try {
-      if (pending) sessionStorage.setItem(key, JSON.stringify(pending));
-      else sessionStorage.removeItem(key);
+      if (pending) recoveryStorage().setItem(key, JSON.stringify(pending));
+      else recoveryStorage().removeItem(key);
     } catch { /* Retain the current in-memory decision. */ }
   }
 

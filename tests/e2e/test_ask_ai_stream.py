@@ -18,7 +18,9 @@ def controlled_stream(
             window.fetch = async (path, options) => {
                 if (path !== '/qa/ask') return original(path, options);
                 window.fetch = original;
-                const response = await original(path, {...options, headers: {...options.headers, Accept: 'application/json'}});
+                const headers = new Headers(options.headers);
+                headers.set('Accept', 'application/json');
+                const response = await original(path, {...options, headers});
                 const answer = await response.json();
                 const request = JSON.parse(options.body);
                 const base = {request_id: request.request_id, provider_id: request.provider_id};

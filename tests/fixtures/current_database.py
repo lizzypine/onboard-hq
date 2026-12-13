@@ -8,6 +8,7 @@ import psycopg
 from app.database import create_pool
 from app.repository.catalog import CatalogRepository
 from app.repository.providers import ProviderRepository
+from tests.auth_fixtures import operator_access
 from tests.database import configured_test_url
 
 
@@ -42,7 +43,7 @@ def catalog_preview(type_id=None):
 
     async def read():
         async with create_pool(configured_test_url()) as pool:
-            return await ProviderRepository(pool).list_provider_types()
+            return await ProviderRepository(pool, operator_access(pool)).list_provider_types()
 
     kinds = run_async(read)
     selected = next(

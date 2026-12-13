@@ -13,6 +13,7 @@ from app.assistant_agent import build_progress_agent, build_question_planner
 from app.database import create_pool
 from app.qa_models import AskRequest
 from app.repository.qa import QARepository
+from tests.auth_fixtures import operator_access
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.test_qa import ask_body
 from tests.test_question_retention import assert_no_question_records
@@ -55,7 +56,7 @@ def test_stream_overview_precedes_selection_without_held_connection(
                 mode="unified",
             )
             result = await ask_unified(
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 request,
                 SyntheticEmbeddings(),
                 lambda: pytest.fail("Progress does not need licensing generation"),
@@ -183,7 +184,7 @@ def test_progress_changed_after_stream_overview_warns_on_final_answer(
                     )
 
             result = await ask_unified(
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 AskRequest(
                     request_id=uuid4(),
                     provider_id=seeded_provider.id,

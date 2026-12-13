@@ -118,11 +118,16 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/checklist-editor.css?v=2">
   <link rel="stylesheet" href="/static/history.css?v=9">
   <link rel="stylesheet" href="/static/checklist-mobile.css?v=1">
-  <script src="/static/onboarding.js?v=23" type="module"></script>
+  <link rel="stylesheet" href="/static/auth.css">
+  <style>body[data-session-pending] > main { visibility: hidden; }</style>
+  <script src="/static/onboarding.js?v=24" type="module"></script>
 </head>
-<body data-demo-role="manager">
+<body data-demo-role="manager" data-session-pending>
+<p id="session-loading" role="status">Checking session… The first load may take a moment.</p>
 <main>
   <h1>Onboard HQ</h1>
+  <div class="account-session"><span id="account-kind"></span><button id="log-out" type="button" hidden>Log out</button></div>
+  <aside id="demo-session-banner" class="demo-banner" hidden>You are in demo mode. Logging out will remove any changes made during this session.</aside>
   <p class="app-overview"><strong>How it works:</strong> Track each newly hired provider's requirements,
     progress, deadlines, and proposed start date in one place. Turn administrative updates into
     suggested checklist changes for Manager review, and ask AI about saved progress and licensing guidance.</p>

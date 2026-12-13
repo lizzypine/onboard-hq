@@ -6,6 +6,7 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
+from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
 from app.knowledge_models import (
     CorpusSnapshot,
@@ -18,8 +19,11 @@ from app.knowledge_models import (
     OperationReceipt,
     VersionSummary,
 )
-from app.repository import RecordNotFound, connection
+from app.repository import RecordNotFound
+from app.repository.workspaces import scoped_connection
+from app.rules.auth import AuthForbidden, require_owner
 from app.rules.knowledge import KnowledgeConflict
+from db.queries import fetch_provider
 
 Conn = AsyncConnection[dict[str, Any]]
 RECEIPT = "operation_id,action,version_id,draft_revision,corpus_revision,superseded_version_id,decided_at,role"
@@ -147,14 +151,12 @@ async def replay(conn: Conn, key: UUID, digest: str) -> OperationReceipt | None:
 
 
 class KnowledgeReads:
-    def __init__(self, pool: DatabasePool):
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess):
         self.pool = pool
+        self.access = access
 
     async def list_documents(self) -> list[KnowledgeDocument]:
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(self.pool, self.access, repeatable_read=True) as conn:
             docs = await (
                 await conn.execute(
                     "SELECT * FROM knowledge_documents ORDER BY title,id"
@@ -164,10 +166,12 @@ class KnowledgeReads:
             for doc in docs:
                 versions = await (
                     await conn.execute(
-                        f"SELECT {SUMMARY} FROM knowledge_versions WHERE document_id=%s ORDER BY id DESC",
-                        (doc["id"],),
+                        f"SELECT {SUMMARY} FROM knowledge_versions WHERE document_id=%s AND (%s OR status<>'draft') ORDER BY id DESC",
+                        (doc["id"], self.access.mode == "operator" or self.access.kind == "permanent"),
                     )
                 ).fetchall()
+                if not versions and self.access.mode == "session" and self.access.kind == "demo":
+                    continue
                 result.append(
                     KnowledgeDocument(
                         **doc, versions=[VersionSummary(**v) for v in versions]
@@ -176,14 +180,13 @@ class KnowledgeReads:
             return result
 
     async def get_version(self, version_id: int) -> KnowledgeVersion:
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(self.pool, self.access, repeatable_read=True) as conn:
+            await self._visible_version(conn, version_id)
             return await version_read(conn, version_id)
 
     async def original(self, vid: int) -> tuple[str, Media, bytes]:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
+            await self._visible_version(conn, vid)
             v = await row(
                 conn,
                 "SELECT status,media_type,original FROM knowledge_versions WHERE id=%s",
@@ -192,7 +195,8 @@ class KnowledgeReads:
             return v["status"], v["media_type"], v["original"]
 
     async def operation(self, key: UUID) -> OperationReceipt:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             return OperationReceipt(
                 **await row(
                     conn,
@@ -202,38 +206,36 @@ class KnowledgeReads:
             )
 
     async def check_retry(self, key: UUID, digest: str) -> OperationReceipt | None:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             return await replay(conn, key, digest)
 
     async def prepare_publication(
         self, version_id: int, operation_id: UUID, digest: str
     ) -> OperationReceipt | tuple[KnowledgeVersion, EmbeddingSpace]:
+        require_owner(self.access)
         # A concurrent successful retry must not look like a stale draft.
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(self.pool, self.access, repeatable_read=True) as conn:
             if saved := await replay(conn, operation_id, digest):
                 return saved
+            await self._visible_version(conn, version_id)
             return await version_read(conn, version_id), (await state(conn))[1]
 
     async def current_space(self) -> EmbeddingSpace:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             return (await state(conn))[1]
 
     async def corpus_snapshot(
         self, provider_type: str, jurisdiction: str, as_of: date
     ) -> CorpusSnapshot:
-        async with connection(self.pool) as conn:
-            await conn.execute(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
-            )
+        async with scoped_connection(self.pool, self.access, repeatable_read=True) as conn:
             revision, space = await state(conn)
             ids = await eligible_version_ids(conn, provider_type, jurisdiction, as_of)
             return await snapshot_of(conn, revision, space, ids)
 
     async def requirement_topics(self, provider_id: int) -> dict[int, list[str]]:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
+            await fetch_provider(conn, provider_id, workspace_id=self.access.workspace_id)
             rows = await (
                 await conn.execute(
                     """SELECT r.id,l.topic FROM requirements r
@@ -247,3 +249,9 @@ class KnowledgeReads:
             for item in rows:
                 result.setdefault(item["id"], []).append(item["topic"])
             return result
+
+    async def _visible_version(self, conn: Conn, version_id: int) -> None:
+        if self.access.mode == "session" and self.access.kind == "demo":
+            current = await row(conn, "SELECT status FROM knowledge_versions WHERE id=%s", (version_id,))
+            if current["status"] == "draft":
+                raise AuthForbidden("Source drafts require the personal account.")
