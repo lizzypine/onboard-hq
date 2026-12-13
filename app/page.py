@@ -119,15 +119,24 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/history.css?v=9">
   <link rel="stylesheet" href="/static/checklist-mobile.css?v=1">
   <link rel="stylesheet" href="/static/auth.css">
-  <style>body[data-session-pending] > main { visibility: hidden; }</style>
+  <link rel="stylesheet" href="/static/brand.css">
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <style>body[data-session-pending] > main, body[data-session-pending] > .app-chrome { visibility: hidden; }</style>
   <script src="/static/onboarding.js?v=24" type="module"></script>
 </head>
 <body data-demo-role="manager" data-session-pending>
 <p id="session-loading" role="status">Checking session… The first load may take a moment.</p>
-<main>
-  <h1>Onboard HQ</h1>
-  <div class="account-session"><span id="account-kind"></span><button id="log-out" type="button" hidden>Log out</button></div>
+<div class="app-chrome">
   <aside id="demo-session-banner" class="demo-banner" hidden>You are in demo mode. Logging out will remove any changes made during this session.</aside>
+  <header class="app-header"><div class="app-header-inner">
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M3 24l7-7 12 12L41 9l7 7-26 27z"/></svg>Onboard HQ</div>
+    <div class="account-session"><span id="account-kind"></span><button id="log-out" type="button" hidden>Log out</button></div>
+  </div></header>
+  <div class="app-hero"><div class="hero-inner"><h1>Provider onboarding</h1></div>
+    <img class="hero-art" src="/static/onboarding-landscape.png" alt="">
+  </div>
+</div>
+<main>
   <p class="app-overview"><strong>How it works:</strong> Track each newly hired provider's requirements,
     progress, deadlines, and proposed start date in one place. Turn administrative updates into
     suggested checklist changes for Manager review, and ask AI about saved progress and licensing guidance.</p>
@@ -277,8 +286,9 @@ PAGE = """<!doctype html>
   </dialog>
   <section id="knowledge-sources" aria-labelledby="sources-heading" hidden>
     <details id="licensing-guidance">
-    <summary><h2 id="sources-heading">Manage licensing guidance</h2></summary>
-    <p class="knowledge-muted">Review and publish sources used for licensing questions. This text is used to inform the Ask AI responses</p>
+    <summary><h2 id="sources-heading"><span aria-hidden="true">4. </span>Manage licensing guidance</h2></summary>
+    <p class="knowledge-muted">Published guidance informs Ask AI responses.</p>
+    <p id="source-view-mode" class="knowledge-muted"></p>
     <p id="source-catalog-status" class="knowledge-status" role="status"></p>
     <div id="source-catalog"></div>
     <div class="knowledge-actions">

@@ -1,0 +1,16 @@
+:root { --ink: #07382d; --green: #007b65; --green-dark: #005642; --cream: #fff4dc; --line: #d6e2dc; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-size: 29px; letter-spacing: -1.1px; font-weight: 780; line-height: 1.1; text-decoration: none; }
+.brand-mark { width: 40px; height: 40px; flex: none; color: #00866b; }
+.app-hero { position: relative; min-height: 244px; overflow: hidden; background: var(--cream); isolation: isolate; }
+.hero-inner { max-width: 1280px; margin: auto; min-height: 244px; display: flex; flex-direction: column; justify-content: center; padding: 40px 30px; }
+.hero-inner h1 { margin: 0; width: 60%; max-width: 720px; font: 700 clamp(35px,4.5vw,62px)/1.1 Georgia,"Times New Roman",serif; letter-spacing: -1.9px; color: #03382a; }
+.hero-art { width: 48%; position: absolute; inset: 0 0 0 auto; height: 100%; object-fit: cover; object-position: center 65%; z-index: -1; mask-image: linear-gradient(90deg,transparent,#000 21%); }
+:focus-visible { outline: 3px solid #168a78; outline-offset: 4px; }
+@media (max-width: 640px) {
+  .app-hero,.hero-inner { min-height: 160px; }
+  .hero-inner { padding: 28px 19px; }
+  .hero-inner h1 { font-size: 36px; width: 72%; letter-spacing: -1.2px; }
+  .hero-art { width: 58%; opacity: .48; object-position: 54% 67%; mask-image: linear-gradient(90deg,transparent,#000 40%); }
+}

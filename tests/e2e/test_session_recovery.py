@@ -24,9 +24,9 @@ def test_two_tabs_logout_and_cached_view_cannot_reuse_replacement_session(db_url
                     recoveryStorage().setItem('onboard-hq:pending-comment:v1', '{"synthetic":"old"}');
                 }""")
                 first.get_by_role("button", name="Log out", exact=True).click()
-                expect(first.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(first.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
                 second.bring_to_front()
-                expect(second.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(second.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
                 assert second.evaluate("sessionStorage.getItem('onboard-hq:pending-comment:v1')") is None
                 sign_in(first, server.url)
                 current = context.request.get(server.url + "/auth/session").json()
@@ -64,7 +64,7 @@ def test_unbound_recovery_is_cleared_and_unavailable_browser_storage_is_supporte
                 page.reload()
                 expect(page.get_by_role("button", name="Analyze update", exact=True)).to_be_enabled()
                 page.get_by_role("button", name="Log out", exact=True).click()
-                expect(page.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
             finally:
                 browser.close()
     finally:

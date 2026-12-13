@@ -9,7 +9,7 @@ def sign_in(page, url, username="demo", password="synthetic-browser-demo-passwor
     page.goto(url + "/login")
     page.get_by_label("Username", exact=True).fill(username)
     page.get_by_label("Password", exact=True).fill(password)
-    page.get_by_role("button", name="Log in", exact=True).click()
+    page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page.get_by_role("button", name="Analyze update", exact=True)).to_be_enabled()
 
 
@@ -35,7 +35,7 @@ def test_independent_demo_browsers_banner_role_reload_and_logout(db_url, seeded_
                 info_b = b.request.get(server.url + "/auth/session").json()
                 assert info_a["workspace_id"] != info_b["workspace_id"]
                 pa.get_by_role("button", name="Log out", exact=True).click()
-                expect(pa.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(pa.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
                 assert b.request.get(server.url + "/auth/session").status == 200
                 sign_in(pa, server.url)
                 assert a.request.get(server.url + "/auth/session").json()["workspace_id"] != info_a["workspace_id"]
@@ -72,7 +72,7 @@ def test_unconfirmed_logout_discards_recovery_and_blocks_late_draft_writes(db_ur
                 assert result == [None, "keep"]
                 page.unroute("**/auth/logout")
                 page.get_by_role("button", name="Try logout again", exact=True).click()
-                expect(page.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
             finally:
                 browser.close()
     finally:

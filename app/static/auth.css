@@ -1,7 +1,55 @@
-.login-page { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: #f6f8fa; color: #17252b; }
+.login-page { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: white; color: #07382d; }
 .login-card { width: min(26rem, calc(100% - 3rem)); margin: 8vh auto; padding: 1.5rem; background: white; border: 1px solid #d1dae0; border-radius: .75rem; box-sizing: border-box; }
 .login-card form { display: grid; gap: .65rem; }
 .login-card input, .login-card button { font: inherit; padding: .65rem; min-width: 0; }
 .login-card button { margin-top: .5rem; cursor: pointer; }
 .demo-banner { margin: 0 0 1rem; padding: .85rem 1rem; border: 1px solid #c48d29; border-radius: .5rem; background: #fff0cc; color: #503600; overflow-wrap: anywhere; }
 .account-session { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.login-shell { display: grid; grid-template-columns: 1fr 1fr; min-height: 100dvh; }
+.login-story { position: relative; overflow: hidden; padding: 48px 8.3% 360px; background: var(--cream); isolation: isolate; min-height: 780px; }
+.login-story .brand { font-size: 37px; gap: 13px; }
+.login-story .brand-mark { width: 49px; height: 49px; }
+.login-story h1 { font: 700 clamp(54px,5.6vw,86px)/1.03 Georgia,"Times New Roman",serif; letter-spacing: -2.4px; margin: 61px 0 21px; color: #00352a; }
+.login-story p { font-size: clamp(17px,1.6vw,22px); line-height: 1.5; max-width: 490px; margin: 0; color: #133f32; }
+.login-art { position: absolute; bottom: 0; left: 0; width: 100%; height: 56%; object-fit: cover; object-position: center 68%; z-index: -1; mask-image: linear-gradient(transparent 0%,#000 20%); }
+.login-form-panel { display: flex; align-items: center; justify-content: center; padding: 60px 11%; background: white; }
+.signin-form { width: 100%; max-width: 480px; }
+.signin-form h2 { font-size: clamp(35px,4vw,56px); letter-spacing: -1.8px; margin: 0 0 48px; line-height: 1.1; }
+.signin-form label { display: block; margin: 28px 0 10px; font-size: 18px; font-weight: 560; }
+.signin-form input { width: 100%; min-height: 58px; border: 1px solid #a4afab; border-radius: 8px; color: #0a3328; padding: 14px 16px; font: inherit; font-size: 18px; }
+.password-field { position: relative; }
+.password-field input { padding-right: 58px; }
+.password-toggle { display: flex; align-items: center; justify-content: center; position: absolute; right: 9px; top: 7px; height: 44px; width: 44px; padding: 10px; border: 0; border-radius: 5px; background: white; color: #596660; cursor: pointer; }
+.password-toggle svg { width: 25px; height: 25px; }
+.signin-submit { width: 100%; margin-top: 38px; min-height: 60px; border: 0; border-radius: 7px; color: white; background: var(--green); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; }
+.signin-submit:hover { background: var(--green-dark); }
+.signin-submit:disabled { opacity: .6; cursor: default; }
+.demo-entry { border-top: 1px solid #b5bfba; margin-top: 38px; padding-top: 22px; text-align: center; }
+.demo-entry button { border: 0; color: #00765e; background: transparent; font: inherit; font-size: 17px; padding: 10px; font-weight: 560; cursor: pointer; }
+.demo-entry button span { margin-left: 14px; font-size: 25px; }
+.login-hint,#login-context,#login-status { color: #5b6f65; font-size: 13px; line-height: 1.6; }
+#login-status { min-height: 1.6em; }
+@media (max-width: 1000px) {
+  .login-story { padding: 40px 8% 320px; min-height: 730px; }
+  .login-story h1 { font-size: 60px; margin-top: 53px; }
+  .login-story .brand { font-size: 28px; }
+  .login-story p { font-size: 18px; }
+  .login-form-panel { padding: 45px 10%; }
+  .signin-form h2 { margin-bottom: 32px; font-size: 42px; }
+}
+@media (max-width: 640px) {
+  .login-shell { display: flex; flex-direction: column; }
+  .login-story { min-height: 300px; padding: 27px 25px 37px; }
+  .login-story .brand { font-size: 24px; gap: 8px; }
+  .login-story .brand-mark { width: 31px; height: 31px; }
+  .login-story h1 { margin: 30px 0 14px; font-size: 40px; letter-spacing: -1.1px; max-width: 90%; }
+  .login-story p { font-size: 14px; max-width: 72%; }
+  .login-art { width: 65%; height: 100%; left: auto; right: 0; object-position: right bottom; mask-image: linear-gradient(90deg,transparent,#000 42%); opacity: .6; }
+  .login-form-panel { padding: 35px 26px 46px; }
+  .signin-form h2 { font-size: 34px; margin-bottom: 29px; letter-spacing: -1px; }
+  .signin-form label { font-size: 15px; margin-top: 22px; }
+  .signin-form input { min-height: 52px; }
+  .signin-submit { min-height: 53px; font-size: 17px; }
+  .demo-entry { margin-top: 30px; }
+  .demo-entry button { font-size: 15px; }
+}

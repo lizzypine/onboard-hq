@@ -39,7 +39,7 @@ def test_owner_records_survive_logout_and_demo_changes_never_enter_owner_workspa
                 sign_in(second, server.url, "personal", "synthetic personal password")
                 expect(second.get_by_label("Provider", exact=True)).to_contain_text("Dr. Owner Synthetic")
                 page.get_by_role("button", name="Log out", exact=True).click()
-                expect(page.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
                 assert other.request.get(server.url + "/auth/session").status == 200
                 sign_in(page, server.url, "personal", "synthetic personal password")
                 page.get_by_label("Provider", exact=True).select_option(str(seeded_provider.id))
@@ -49,7 +49,7 @@ def test_owner_records_survive_logout_and_demo_changes_never_enter_owner_workspa
                 expect(row(visitor)).to_contain_text("Scheduled")
                 temporary = add_in_browser(visitor, server, "Dr. Temporary Synthetic")
                 visitor.get_by_role("button", name="Log out", exact=True).click()
-                expect(visitor.get_by_role("button", name="Log in", exact=True)).to_be_enabled()
+                expect(visitor.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
                 with psycopg.connect(db_url) as conn:
                     assert conn.execute("SELECT id FROM providers WHERE id=%s", (temporary["id"],)).fetchone() is None
                     assert conn.execute("SELECT id FROM providers WHERE id=%s", (created["id"],)).fetchone() == (created["id"],)

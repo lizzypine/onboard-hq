@@ -1,6 +1,7 @@
 "use strict";
 
 import {renderSourceEditor} from "./knowledge-editor.js";
+import {renderPublishedSource} from "./knowledge-reader.js";
 import {action, byId, element, isUuid, readSavedIdentity, rememberIdentity, versionLabel, versionPath} from "./knowledge-ui.js";
 
 const operationKey = "onboard-hq:pending-source-operation:v1";
@@ -8,7 +9,7 @@ const manager = {"X-Demo-Role": "manager"};
 const labels = {draft: "Draft", published: "Published", superseded: "Superseded", withdrawn: "Withdrawn"};
 const receipts = {create: "Draft created.", edit: "Draft saved.", publish: "Version published.", withdraw: "Version withdrawn."};
 
-export function setupKnowledgeManager({api, getRole, getProvider, canManageSources = () => false}) {
+export function setupKnowledgeManager({api, getRole, getProvider, canManageSources = () => false, isDemo = () => false}) {
   const section = byId("knowledge-sources");
   const catalog = byId("source-catalog");
   const catalogStatus = byId("source-catalog-status");
@@ -27,9 +28,10 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
   let loading = null;
   let view = null;
   let focusKey = null;
+  let generation = Symbol();
   const active = () => getRole() === "manager" && canManageSources();
-  const current = context => active() && dialog.open && view === context;
-  const read = path => api(path, {headers: manager});
+  const current = context => dialog.open && view === context && context.generation === generation && context.manage === active();
+  const read = path => api(path, {headers: {"X-Demo-Role": getRole()}});
 
   function remember(operation) {
     pending = operation;
@@ -40,17 +42,20 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
 
   function syncRecovery() {
     for (const control of checkers) {
-      control.hidden = !pending || Boolean(pending.sending);
+      control.hidden = !active() || !pending || Boolean(pending.sending);
       control.disabled = checking;
     }
-    for (const control of dismissers) control.hidden = !dismissible || !pending || checking;
+    for (const control of dismissers) control.hidden = !active() || !dismissible || !pending || checking;
     view?.form?.lock(Boolean(pending));
   }
 
   function renderCatalog(documents) {
     catalog.replaceChildren();
-    if (!documents.length) element(catalog, "p", "No licensing sources have been imported.");
-    for (const doc of documents) {
+    const visible = active() ? documents : documents.map(doc => ({...doc,
+      versions: doc.versions.filter(version => version.status === "published")
+    })).filter(doc => doc.versions.length);
+    if (!visible.length) element(catalog, "p", active() ? "No licensing sources have been imported." : "No published licensing guidance is available yet.");
+    for (const doc of visible) {
       const row = element(catalog, "article", "", "knowledge-source-row");
       row.setAttribute("aria-label", doc.title);
       const identity = element(row, "div", "", "knowledge-source-identity");
@@ -68,7 +73,7 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
         const button = action(line, label, event => open(doc, version.id, event.currentTarget));
         button.dataset.sourceVersion = version.id;
       }
-      if (doc.source_kind === "internal") {
+      if (active() && doc.source_kind === "internal") {
         const button = action(versions, "Create internal draft", event => open(doc, null, event.currentTarget));
         button.dataset.sourceDocument = doc.id;
       }
@@ -82,12 +87,12 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     catalogStatus.textContent = "Loading licensing sources…";
     try {
       const documents = await read("/knowledge/documents");
-      if (!active() || loading !== token) return;
+      if (loading !== token) return;
       renderCatalog(documents);
-      catalogStatus.textContent = message || (pending && !pending.sending ? "A source operation needs confirmation." : "");
+      catalogStatus.textContent = message || (active() && pending && !pending.sending ? "A source operation needs confirmation." : "");
       return documents;
     } catch {
-      if (!active() || loading !== token) return;
+      if (loading !== token) return;
       catalogStatus.textContent = message ? message + " The source catalog could not refresh." : "Licensing sources could not load.";
       reload.hidden = false;
     }
@@ -103,8 +108,8 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     try {
       const [version, options, types] = await Promise.all([
         context.versionId ? read(versionPath(context.versionId)) : null,
-        read("/knowledge/review-options"),
-        api("/provider-types")
+        context.manage ? read("/knowledge/review-options") : null,
+        context.manage ? api("/provider-types") : null
       ]);
       if (!current(context) || context.loading !== token) return;
       const doc = version?.document || context.document;
@@ -112,7 +117,8 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
         doc.title, doc.source_kind === "official" ? "Official guidance" : "Internal procedure",
         labels[version?.status]
       ].filter(Boolean).join(" · ");
-      context.form = renderSourceEditor(editor, {
+      if (!context.manage) renderPublishedSource(editor, version);
+      else context.form = renderSourceEditor(editor, {
         version, document: doc, options: {...options, providerTypes: types.map(type => type.name)},
         selectedType: getProvider()?.provider_type,
         submit: (kind, draft) => submit(context, kind, draft),
@@ -129,26 +135,26 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
   }
 
   function open(doc, versionId, invoker) {
-    if (!active() || dialog.open) return;
-    const context = {document: doc, versionId, invoker};
+    if (dialog.open || (!active() && !doc.versions.some(version => version.id === versionId && version.status === "published"))) return;
+    const context = {document: doc, versionId, invoker, generation, manage: active()};
     view = context;
     focusKey = invoker.dataset;
     byId("source-context").textContent = doc.title;
     dialog.showModal();
     dialog.scrollTop = 0;
     loadEditor(context);
-    if (pending && !pending.sending) reconcile();
+    if (active() && pending && !pending.sending) reconcile();
   }
 
-  async function showReceipt(operation, receipt) {
-    if (pending !== operation) return;
+  async function showReceipt(operation, receipt, token) {
+    if (pending !== operation || token !== generation || !active()) return;
     if (operation.id !== receipt.operation_id || operation.action !== receipt.action) {
       throw new Error("Operation identity did not match.");
     }
     const message = receipts[receipt.action];
-    if (!active()) return;
+    if (token !== generation || !active()) return;
     const documents = await loadCatalog(message);
-    if (!active()) return;
+    if (token !== generation || !active()) return;
     const context = dialog.open ? view : null;
     if (!documents) {
       if (context) editorStatus.textContent = message + " The source catalog could not refresh.";
@@ -172,6 +178,7 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
 
   async function reconcile() {
     const operation = pending;
+    const token = generation;
     if (!active() || !operation || checking || operation.sending) return;
     checking = true;
     const status = dialog.open ? editorStatus : catalogStatus;
@@ -179,9 +186,9 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     syncRecovery();
     try {
       const receipt = await read("/knowledge/operations/" + operation.id);
-      await showReceipt(operation, receipt);
+      await showReceipt(operation, receipt, token);
     } catch (error) {
-      if (!active() || pending !== operation) return;
+      if (!active() || pending !== operation || token !== generation) return;
       dismissible = error.status === 404;
       const message = dismissible
         ? "There is no saved receipt yet. Check again or dismiss this unconfirmed operation."
@@ -191,11 +198,13 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     } finally {
       checking = false;
       syncRecovery();
+      if (token !== generation && active() && pending && !pending.sending) reconcile();
     }
   }
 
   async function submit(context, kind, draft) {
-    if (!current(context) || pending) return;
+    if (!active() || !current(context) || pending) return;
+    const token = generation;
     const id = crypto.randomUUID();
     const body = JSON.stringify({...draft, operation_id: id});
     const base = versionPath(context.versionId);
@@ -208,9 +217,9 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     try {
       const receipt = await api(path, {method: kind === "edit" ? "PUT" : "POST",
         headers: {...manager, "Content-Type": "application/json"}, body});
-      await showReceipt(operation, receipt);
+      await showReceipt(operation, receipt, token);
     } catch (error) {
-      if (pending !== operation) return;
+      if (pending !== operation || token !== generation || !active()) return;
       const definite = error.status && error.status < 500;
       if (definite) remember(null);
       const message = definite ? error.message : (kind === "publish" ? "Publication" : "The source operation")
@@ -223,6 +232,7 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     } finally {
       operation.sending = false;
       syncRecovery();
+      if (token !== generation && active() && pending === operation) reconcile();
     }
   }
 
@@ -231,7 +241,6 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     if (dialog.open) return;
     const invoker = view?.invoker;
     view = null;
-    if (!active()) return;
     const replacement = [...catalog.querySelectorAll("button")].find(button => focusKey &&
       ((focusKey.sourceVersion && button.dataset.sourceVersion === String(focusKey.sourceVersion))
         || (focusKey.sourceDocument && button.dataset.sourceDocument === focusKey.sourceDocument)));
@@ -249,17 +258,22 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
 
   return {
     syncRole() {
-      if (section.hidden || !active()) byId("licensing-guidance").open = false;
-      section.hidden = !active();
-      if (!active()) {
-        loading = null;
-        if (dialog.open) dialog.close();
-        catalog.replaceChildren();
-        return;
-      }
+      generation = Symbol();
+      loading = null;
+      view = null;
+      if (dialog.open) dialog.close();
+      editor.replaceChildren();
+      editorStatus.textContent = "";
+      reloadVersion.hidden = true;
+      byId("licensing-guidance").open = false;
+      section.hidden = false;
+      byId("source-view-mode").textContent = active()
+        ? "Review and publish sources used for licensing questions."
+        : isDemo() ? "Read-only in demo mode." : "Read-only in Non-manager mode.";
+      catalog.replaceChildren();
       syncRecovery();
       loadCatalog();
-      if (pending && !pending.sending) reconcile();
+      if (active() && pending && !pending.sending) reconcile();
     }
   };
 }
