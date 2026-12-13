@@ -1,0 +1,20 @@
+/* Keep native select menus; inset the closed control's arrow consistently. */
+select:not([multiple]):is(:not([size]), [size="1"]),
+#provider-dialog select:not([multiple]):is(:not([size]), [size="1"]),
+#history-requirement:not([multiple]):is(:not([size]), [size="1"]) {
+  appearance: none;
+  background-image: url("/static/select-chevron.svg");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 12px 8px;
+  padding-right: 36px;
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]):is(:not([size]), [size="1"]),
+  #provider-dialog select:not([multiple]):is(:not([size]), [size="1"]),
+  #history-requirement:not([multiple]):is(:not([size]), [size="1"]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
