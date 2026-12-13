@@ -14,7 +14,7 @@ A replacement provider-overview/table homepage would resemble the second referen
 
 - Use the reference’s two-column composition: a cream brand/illustration panel and a light sign-in panel. Stack them on narrow screens without horizontal scrolling.
 - Use the existing checkmark identity as a native vector mark, dark green typography, a serif “From hire to first day.” headline and the reference’s onboarding description.
-- Add a project-local Hawaiian hills-and-path illustration derived from the latest supplied reference: layered green hills, a winding trail, warm sun and red ʻōhiʻa blossoms, without a clinic building or palms. Keep all labels and marketing copy as real HTML, rather than text inside the image. Reuse the artwork in the dashboard hero.
+- Add a project-local Hawaiian hills-and-path illustration derived from the latest supplied reference: layered green hills, a winding trail, white plumeria with yellow centers, and a soft peach-and-gold sunrise sky with delicate cloud wisps, without a clinic building or palms. Keep all labels and marketing copy as real HTML, rather than text inside the image. Reuse the artwork in the dashboard hero.
 - Keep the same username/password form, private account support, exact demo credentials, autocomplete, session checks and generic errors. Use consistent “Sign in” presentation.
 - Add an accessible show/hide password control. It changes the current input’s visibility only and never saves its value.
 - The “Use demo credentials” helper fills only the username `demo` and focuses the password input; it does not reveal, embed or bypass the existing shared password. Explain that the shared password is still required.
