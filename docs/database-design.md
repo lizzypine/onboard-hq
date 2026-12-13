@@ -1000,6 +1000,28 @@ Forward dbmate migrations, upgrade/backup rehearsals, isolation tests and deleti
 races run only on disposable PostgreSQL. Live availability depends on the explicit
 coordinated cutover; the generated snapshot is not evidence of Neon migration.
 
+## Public demo abuse protection
+
+The [public demo abuse design](superpowers/specs/2026-12-13-public-demo-abuse-design.md)
+proposes Turnstile-verified demo login, shared admission limits, bounded demo data,
+reliable expiry cleanup, and operator-controlled revocation on the existing Cloud
+Run deployment. This is a proposed target for review, not implemented schema in
+`db/schema.sql` and not authorization to migrate Neon or deploy cloud resources.
+
+The target adds cascading per-demo-workspace aggregate usage counters and expiring
+AI admission metadata, a singleton demo enabled/generation control captured by
+demo sessions, bounded global lease slots, and an expiring digest-only accepted
+challenge replay guard. Exact DDL/constraint names belong in the implementation
+plan. Permanent sessions and source material do not consume demo quotas.
+
+Counters contain no question text, answers, UUIDs, plans, evidence, citations,
+or question associations. The temporary-question/no-new-question-owned-writes
+boundary remains in force; operational lease generations cannot recover answers.
+Workspace admission and retained-data limits are serialized across instances;
+receipt reconciliation precedes new-write limits, and capacity checks commit
+atomically with their writes. Expired/revoked demo deletion cascades usage records
+without deleting permanent data. `docs/proposal.md` remains unchanged.
+
 ## Future work and boundaries
 
 The implemented application uses the bounded **Demo sessions and permanent owner
