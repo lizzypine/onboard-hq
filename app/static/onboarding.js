@@ -288,7 +288,8 @@ document.addEventListener("input", event => {
 const getProvider = () => state.provider;
 const getRole = () => roleSelect.value;
 const askAI = setupAskAI({api, getProvider, getRole});
-const knowledge = setupKnowledgeManager({api, getProvider, getRole, canManageSources: () => session.can_manage_sources});
+const knowledge = setupKnowledgeManager({api, getProvider, getRole,
+  canManageSources: () => session.can_manage_sources, isDemo: () => session.kind === "demo"});
 comments = setupComments({api, getProvider, getRole, setBusy, onSaved: loadState,
   canCompose: () => !checklist?.hasEditor(),
   onCancel: () => requirementHistory.cancelEdit(),

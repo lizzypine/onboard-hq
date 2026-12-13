@@ -115,6 +115,24 @@ def app_server(db_url, seeded_provider, tmp_path):
         server.stop()
 
 
+@pytest.fixture
+def protected_page(db_url, seeded_provider, tmp_path):
+    """Use the real session login with synthetic credentials and a disposable database."""
+    server = AppServer(db_url, tmp_path / "protected-browser.log", demo_password="synthetic-browser-demo-password")
+    try:
+        server.start()
+        with sync_playwright() as engine:
+            browser = engine.chromium.launch()
+            context = browser.new_context()
+            page = context.new_page()
+            try:
+                yield page, server
+            finally:
+                browser.close()
+    finally:
+        server.stop()
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item):
     outcome = yield

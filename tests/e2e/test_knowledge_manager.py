@@ -21,7 +21,8 @@ def manager_section(page, server):
     expect(role).to_be_enabled()
     role.select_option("proposer")
     section = page.get_by_role("region", name="Manage licensing guidance")
-    expect(section).to_be_hidden()
+    expect(section).to_be_visible()
+    expect(section.get_by_role("button", name="Create internal draft")).to_have_count(0)
     page.get_by_label("Simulated role").select_option("manager")
     assert section.count() == 1, "Manager mode must expose the guidance catalog."
     expect(section).to_be_visible()
@@ -215,7 +216,7 @@ def test_create_receipt_recovers_matching_reopened_editor(page, app_server, reop
         )
     if reload:
         recovery = []
-        page.route("**/knowledge/operations/*", lambda route: recovery.append(route))
+        page.route("**/knowledge/operations/*", lambda route: recovery.append(route), times=1)
         with page.expect_request("**/knowledge/operations/*") as receipt:
             section = manager_section(page, app_server)
         assert receipt.value.url.endswith(operation_id)

@@ -44,6 +44,10 @@ uv run pytest
 ## Demo and personal login
 
 Use `/login` for both the shared `demo` account and the one personal account.
+The sunrise/plumeria sign-in page includes a password visibility toggle.
+**Use demo credentials** fills only `demo` and focuses the password field;
+the shared password is still required. The dashboard keeps the demo warning
+above its header, with account identity and **Log out** at the top right.
 Keep the existing `DEMO_PASSWORD`; passwords are compared exactly, including
 significant surrounding whitespace. Each independent demo browser gets its own
 fresh Dr. Kekoa Ejemplo checklist. Tabs in the same browser share the session.
@@ -327,7 +331,7 @@ citations. Withdraw the old publication explicitly when the replacement is ready
 and appropriate. New versions under an unchanged source identity supersede the
 previous publication under that same identity when published.
 
-In **Manager** mode, open **Manage licensing guidance**, then **Review draft**.
+In your personal account's **Manager** mode, open **Manage licensing guidance**, then **Review draft**.
 Check the original, extracted text, passage locations, applicability, and any
 review issues. Official extracted text is read-only. Edit internal instructions in
 the draft and check the preview. Unknown dates can remain unset. Resolve and save
@@ -345,8 +349,12 @@ The embedding adapter shares the configured gateway/token. Its default model is 
 Both simulated roles can open the bottom-right **Ask AI** launcher for an active
 or archived provider. Questions can use approved licensing guidance, saved
 onboarding progress, and explicitly reported handoffs. Answers are read-only and
-include exact citations. Source management stays in the initially collapsed
-**Manage licensing guidance** section in Manager mode.
+include exact citations. Part 4, the initially collapsed **Manage licensing guidance**
+section, remains visible in both simulated roles and both account kinds. Demo
+sessions and personal Non-manager views can read published guidance and download
+retained originals. Only the personal account in Manager mode can access drafts
+and source management controls. Manager keeps a warm cream background;
+Non-manager uses a cool neutral background.
 
 The dashboard opts into checked NDJSON sections with `Accept: application/x-ndjson`;
 callers using JSON retain the existing response. Closing aborts the browser

@@ -11,7 +11,10 @@ from app.database import DatabaseUnavailable
 from app.repository.auth_sessions import SessionRepository
 from app.rules.auth import AuthenticationRequired, AuthForbidden, SessionChanged
 
-LOGIN_ASSETS = {"/static/login.js", "/static/auth.css"}
+LOGIN_ASSETS = {
+    "/static/login.js", "/static/auth.css", "/static/brand.css",
+    "/static/onboarding-landscape.png",
+}
 DATA_PREFIXES = {"providers", "provider-types", "updates", "suggestions", "status-choices", "knowledge", "qa"}
 
 

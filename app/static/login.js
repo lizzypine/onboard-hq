@@ -5,6 +5,19 @@ const status = document.getElementById("login-status");
 const submit = document.getElementById("login-submit");
 let expected = null;
 
+const password = form.elements.password;
+const toggle = document.getElementById("toggle-password");
+toggle.addEventListener("click", () => {
+  const visible = password.type === "password";
+  password.type = visible ? "text" : "password";
+  toggle.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+  toggle.setAttribute("aria-pressed", String(visible));
+});
+document.getElementById("use-demo-credentials").addEventListener("click", () => {
+  form.elements.username.value = "demo";
+  password.focus();
+});
+
 async function bootstrap() {
   try {
     const response = await fetch("/auth/session", {cache: "no-store"});
