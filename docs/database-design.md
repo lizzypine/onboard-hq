@@ -933,13 +933,65 @@ Completion totals are derived from assigned saved substeps. They are separate fr
 parent completion/monitoring and never mark a dental license Received. No stored
 rollup, automatic parent save, substep dates, or recurring task reset is proposed.
 
+## Demo sessions and permanent owner account
+
+This is a **proposed target, not implemented in `db/schema.sql`**. The scoped
+[design](superpowers/specs/2026-12-12-demo-session-workspaces-design.md) describes
+temporary demo workspaces and one privately provisioned permanent username/password
+account, sharing one login form. Public registration, invitations, additional
+permanent accounts, and account-administration UI remain outside this target.
+The written design still needs approval before implementation; committing this
+target does not authorize migrations, live account creation, or deployment.
+
+- Add `workspaces` with an explicit demo/permanent kind. Preserve existing providers,
+  checklists, histories, comments, and status choices in one permanent workspace.
+  Each successful demo login receives its own fresh synthetic sample workspace;
+  never clone the permanent workspace's mutable data into a demo.
+- Add singleton `owner_accounts` with a normalized username distinct from `demo`,
+  an encoded Argon2id password hash, credential version, and immutable permanent
+  workspace reference. Private operator create/reset commands use hidden terminal
+  password input; no default credentials, plaintext password column, startup
+  provisioning, public creation/reset route, or email recovery is introduced.
+- Add `auth_sessions` with a unique random-token digest, a distinct nonsecret
+  session-context identity, creation/expiry times, and workspace ownership. Each
+  temporary demo workspace has exactly one session; the permanent owner can have
+  multiple sessions referencing the same permanent workspace. Constraints enforce
+  matching account/workspace kinds and ownership.
+- Add required workspace ownership to providers and workspace-level status choices.
+  Provider children retain their relational owner chains. Scope request/operation
+  retry uniqueness and reads to the workspace, including root UUID lookups; copied
+  foreign keys must not expose another workspace's receipts or progress. Require
+  the expected session identity as a stale-view check in addition to the cookie,
+  including login/logout transitions, so a stale demo tab cannot create records
+  using a new owner's cookie after an account switch.
+- Keep reviewed provider types, templates, standard definitions, and approved
+  licensing sources shared. New provider-only definitions and all custom status
+  choices belong to their workspace. Enforce private-definition ownership and
+  prevent private definitions entering shared templates/licensing bindings. Existing
+  provider-only definitions must not become visible through demo catalogs/reuse.
+- Demo logout/expiry deletes only that demo workspace and its complete owned data,
+  preserving immutable evidence until its owner is deleted. Permanent-owner
+  logout/expiry deletes only sessions. Private password reset revokes all owner
+  sessions and preserves saved records. Cleanup never deletes permanent workspaces
+  or shared catalogs/sources, and never disables history guards.
+- Authorize shared source management only for authenticated owner capability plus
+  the simulated Manager role. Demo Manager remains limited to its own onboarding
+  workspace and can read published licensing evidence. The simulated role switch
+  is still not authenticated staff-role administration.
+
+Implement with forward dbmate migrations and isolated PostgreSQL upgrade/isolation/
+deletion-race tests. Keep the current schema snapshot unchanged until executable
+migrations exist and are verified. Applying migrations/backfill or provisioning
+the real owner in Neon requires separate authorization.
+
 ## Future work and boundaries
 
-Managed sign-in is deferred. A future authentication service will handle
-credentials; the application's account references and Manager/Proposer role
-mapping will be designed then. Do not add a login, password, session, or staff
-account table or password-hash column to the current schema. Current
-simulated roles are not real access control.
+The implemented application still uses shared demo Basic authentication with no
+accounts or sessions. The proposed **Demo sessions and permanent owner account**
+target above defines a bounded exception for a future approved implementation.
+Managed external sign-in, additional permanent users, staff memberships, and
+authenticated Manager/Proposer role mapping remain deferred. Current simulated
+roles are not real access control.
 
 Do not add real employee data, provider-profile editing, provider version upgrades,
 post-creation requirement additions/removals or other checklist exceptions,
