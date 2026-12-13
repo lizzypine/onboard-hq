@@ -8,10 +8,11 @@ from playwright.sync_api import expect
 
 from app import knowledge
 from app.database import create_pool
-from app.knowledge_models import DraftRequest, PublishRequest
+from app.knowledge_models import DraftRequest, PublishRequest, WithdrawRequest
 from app.repository.knowledge import KnowledgeRepository
 from app.repository.workspaces import permanent_access
 from tests.e2e.test_login_sessions import sign_in
+from tests.fixtures.current_database import run_async
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.test_knowledge import content
 from tests.test_login_http import create_owner
@@ -114,3 +115,43 @@ def test_delayed_draft_cannot_reappear_after_role_change(guidance_page, source_v
     expect(page.locator("#source-view-mode")).to_have_text("Read-only in Non-manager mode.")
     open_published(page)
     assert PRIVATE_DRAFT not in page.content()
+
+
+@pytest.mark.parametrize("change", ["supersede", "withdraw"])
+def test_reader_refreshes_guidance_retired_after_catalog_load(guidance_page, source_versions, change):
+    page, server = guidance_page
+    sign_in(page, server.url)
+    section = page.get_by_role("region", name="Manage licensing guidance")
+    section.locator("summary").first.click()
+    old_entry = section.get_by_role("button", name="View published version", exact=True)
+    expect(old_entry).to_have_count(1)
+
+    async def change_publication():
+        async with create_pool(server.database_url) as pool:
+            repo = KnowledgeRepository(pool, await permanent_access(pool))
+            if change == "supersede":
+                await knowledge.publish(repo, source_versions[1], PublishRequest(
+                    operation_id=uuid4(), expected_revision=1, confirmed_review=True,
+                ), "manager", SyntheticEmbeddings())
+            else:
+                version = await repo.get_version(source_versions[0])
+                await knowledge.withdraw(repo, version.id, WithdrawRequest(
+                    operation_id=uuid4(), expected_revision=version.draft_revision,
+                ), "manager")
+
+    run_async(change_publication)
+    old_entry.click()
+    expect(page.locator("#source-dialog")).not_to_have_attribute("open", "")
+    expect(section.locator("#source-catalog-status")).to_contain_text("no longer published")
+    if change == "supersede":
+        new_entry = section.get_by_role("button", name="View published version", exact=True)
+        expect(new_entry).to_have_attribute("data-source-version", str(source_versions[1]))
+        expect(new_entry).to_be_focused()
+        new_entry.click()
+        dialog = page.get_by_role("dialog", name="Review licensing source", exact=True)
+        expect(dialog).to_contain_text(PRIVATE_DRAFT)
+        expect(dialog.locator("input,textarea,select,form")).to_have_count(0)
+    else:
+        expect(section.get_by_role("button", name="View published version", exact=True)).to_have_count(0)
+        expect(section.get_by_text("No published licensing guidance is available yet.")).to_be_visible()
+        expect(section.locator("summary").first).to_be_focused()

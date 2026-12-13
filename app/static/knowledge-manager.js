@@ -117,6 +117,18 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
         doc.title, doc.source_kind === "official" ? "Official guidance" : "Internal procedure",
         labels[version?.status]
       ].filter(Boolean).join(" · ");
+      if (!context.manage && version.status !== "published") {
+        const notice = "This version is no longer published. Choose current guidance below.";
+        const documents = await loadCatalog(notice);
+        if (!current(context) || context.loading !== token) return;
+        if (documents) {
+          dialog.close();
+          return true;
+        }
+        editorStatus.textContent = "This version is no longer published. The source catalog could not refresh. Try reloading.";
+        reloadVersion.hidden = false;
+        return;
+      }
       if (!context.manage) renderPublishedSource(editor, version);
       else context.form = renderSourceEditor(editor, {
         version, document: doc, options: {...options, providerTypes: types.map(type => type.name)},
@@ -244,7 +256,8 @@ export function setupKnowledgeManager({api, getRole, getProvider, canManageSourc
     const replacement = [...catalog.querySelectorAll("button")].find(button => focusKey &&
       ((focusKey.sourceVersion && button.dataset.sourceVersion === String(focusKey.sourceVersion))
         || (focusKey.sourceDocument && button.dataset.sourceDocument === focusKey.sourceDocument)));
-    (replacement || (invoker?.isConnected && invoker) || catalog.querySelector("button") || reload).focus();
+    (replacement || (invoker?.isConnected && invoker) || catalog.querySelector("button")
+      || (!reload.hidden && reload) || byId("licensing-guidance").querySelector("summary")).focus();
   });
   reload.addEventListener("click", () => loadCatalog());
   reloadVersion.addEventListener("click", () => { if (view) loadEditor(view); });
