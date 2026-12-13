@@ -1,31 +1,41 @@
 """Atomic application of one terminal manager decision."""
 
+from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
 from app.models import ReviewDecision, ReviewRequest, StoredRequirement
-from app.repository import RecordNotFound, connection, lock_provider
+from app.repository import RecordNotFound, lock_provider
 from app.repository.updates import fetch_update
+from app.repository.workspaces import scoped_connection
 from app.rules.provider_state import require_active
 from app.rules.review import ReviewConflict, resolve_review
 from db.queries import fetch_provider
 
 
 class ReviewRepository:
-    def __init__(self, pool: DatabasePool) -> None:
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess) -> None:
         self.pool = pool
+        self.access = access
 
     async def decide(
         self, suggestion_id: int, request: ReviewRequest
     ) -> ReviewDecision:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             owner = await (
                 await conn.execute(
-                    "SELECT provider_id FROM suggestions WHERE id=%s", (suggestion_id,)
+                    "SELECT s.provider_id FROM suggestions s JOIN providers p ON p.id=s.provider_id WHERE s.id=%s AND p.workspace_id=%s",
+                    (suggestion_id, self.access.workspace_id),
                 )
             ).fetchone()
             if owner is None:
                 raise RecordNotFound("Suggestion not found.")
-            await lock_provider(conn, owner["provider_id"])
-            require_active(await fetch_provider(conn, owner["provider_id"]))
+            await lock_provider(
+                conn, owner["provider_id"], workspace_id=self.access.workspace_id
+            )
+            require_active(
+                await fetch_provider(
+                    conn, owner["provider_id"], workspace_id=self.access.workspace_id
+                )
+            )
             row = await (
                 await conn.execute(
                     "SELECT id,update_id,requirement_id FROM suggestions WHERE id=%s FOR UPDATE",
@@ -34,7 +44,9 @@ class ReviewRepository:
             ).fetchone()
             if row is None:
                 raise RecordNotFound("Suggestion not found.")
-            update = await fetch_update(conn, row["update_id"])
+            update = await fetch_update(
+                conn, row["update_id"], workspace_id=self.access.workspace_id
+            )
             if update.processing_state != "completed":
                 raise ReviewConflict("Analysis is unfinished and cannot be reviewed.")
             suggestion = next(s for s in update.suggestions if s.id == suggestion_id)

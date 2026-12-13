@@ -10,6 +10,7 @@ from app.database import create_pool
 from app.repository.checklist import ChecklistRepository
 from app.repository.providers import ProviderRepository
 from app.rules.provider_state import ProviderArchivedConflict
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database, migrate_test_database
 from tests.test_catalog_races import wait_until_row_lock_blocks
 from tests.test_normalized_workflows import provider_fixture
@@ -27,7 +28,7 @@ def test_archive_waits_for_existing_edit_then_blocks_new_edits():
                     "SELECT id FROM providers WHERE id=%s FOR UPDATE", (provider.id,)
                 )
                 pending = asyncio.create_task(
-                    ProviderLifecycleRepository(pool).set_archived(provider.id, True)
+                    ProviderLifecycleRepository(pool, operator_access(pool)).set_archived(provider.id, True)
                 )
                 try:
                     await wait_until_row_lock_blocks(blocker)
@@ -48,7 +49,7 @@ def test_archive_waits_for_existing_edit_then_blocks_new_edits():
                         pending.cancel()
                         await asyncio.gather(pending, return_exceptions=True)
             with pytest.raises(ProviderArchivedConflict):
-                await ChecklistRepository(pool).edit(
+                await ChecklistRepository(pool, operator_access(pool)).edit(
                     provider.id,
                     item.id,
                     ChecklistEditRequest(
@@ -59,10 +60,10 @@ def test_archive_waits_for_existing_edit_then_blocks_new_edits():
                         deadline=None,
                     ),
                 )
-            restored = await ProviderLifecycleRepository(pool).set_archived(
+            restored = await ProviderLifecycleRepository(pool, operator_access(pool)).set_archived(
                 provider.id, False
             )
-            current = await ProviderRepository(pool).get_provider(provider.id)
+            current = await ProviderRepository(pool, operator_access(pool)).get_provider(provider.id)
             assert restored == current
             assert (
                 current.requirements[0].status,

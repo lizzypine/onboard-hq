@@ -21,6 +21,7 @@ from app.knowledge_models import (
     SourceIdentity,
 )
 from app.repository.knowledge import KnowledgeRepository
+from app.repository.workspaces import permanent_access
 from app.rules.knowledge import JURISDICTION
 from app.source_extraction import MAX_BYTES, SourceError, extract_source
 
@@ -127,7 +128,7 @@ async def main() -> None:
         return
     load_dotenv(override=False)
     async with create_pool(database_url()) as pool:
-        repo = KnowledgeRepository(pool)
+        repo = KnowledgeRepository(pool, await permanent_access(pool))
         if args.command == "ingest":
             result = await ingest(repo, args.source_id)
             print(f"Saved draft version {result.version_id}.")

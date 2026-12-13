@@ -13,6 +13,7 @@ from app.database import DatabaseUnavailable, create_pool
 from app.provider_models import CreateProviderRequest
 from app.repository.providers import ProviderRepository
 from app.seed import INITIAL_STATUSES
+from tests.auth_fixtures import operator_access
 from tests.database import configured_test_url, disposable_database
 from tests.fixtures.current_database import (
     catalog_preview,
@@ -299,7 +300,7 @@ def test_creation_rolls_back_after_a_partial_checklist_insert(
     async def attempt():
         async with create_pool(db_url) as pool:
             with pytest.raises(DatabaseUnavailable):
-                await ProviderRepository(pool).create_from_template(
+                await ProviderRepository(pool, operator_access(pool)).create_from_template(
                     request, initial_status="Outstanding"
                 )
 

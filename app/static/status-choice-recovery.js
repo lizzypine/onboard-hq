@@ -1,5 +1,7 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 export const statusChoiceKey = "onboard-hq:pending-status-choice:v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id = value => Number.isSafeInteger(value) && value > 0;
@@ -11,7 +13,7 @@ export function validChoiceLabel(value) {
 
 export function readStatusChoice() {
   try {
-    const value = JSON.parse(sessionStorage.getItem(statusChoiceKey));
+    const value = JSON.parse(recoveryStorage().getItem(statusChoiceKey));
     const body = value?.body;
     const scoped = body?.scope === "requirement" && id(body.provider_id) && id(body.requirement_id);
     const global = body?.scope === "global" && body.provider_id === null && body.requirement_id === null;
@@ -25,8 +27,8 @@ export function readStatusChoice() {
 
 export function rememberStatusChoice(attempt) {
   try {
-    if (attempt) sessionStorage.setItem(statusChoiceKey, JSON.stringify(attempt));
-    else sessionStorage.removeItem(statusChoiceKey);
+    if (attempt) recoveryStorage().setItem(statusChoiceKey, JSON.stringify(attempt));
+    else recoveryStorage().removeItem(statusChoiceKey);
   } catch { /* Retain the immutable request in memory. */ }
 }
 

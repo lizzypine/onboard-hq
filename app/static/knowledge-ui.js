@@ -1,5 +1,9 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
+import {sessionRequest} from "./session.js";
+
 export const byId = id => document.getElementById(id);
 export const versionPath = id => "/knowledge/versions/" + id;
 export const versionLabel = (id, revision) => "Version " + id + (revision ? " · " + revision : "");
@@ -52,19 +56,32 @@ export function officialLink(parent, url) {
 export function originalLink(parent, versionId) {
   const link = element(parent, "a", "Download original");
   link.href = versionPath(versionId) + "/original";
+  link.addEventListener("click", async event => {
+    event.preventDefault();
+    try {
+      const response = await sessionRequest(link.getAttribute("href"));
+      if (!response.ok) throw new Error("Download unavailable");
+      const url = URL.createObjectURL(await response.blob());
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = "knowledge-" + versionId;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { link.textContent = "Download unavailable. Try again."; }
+  });
   return link;
 }
 
 export function readSavedIdentity(key, fallback) {
   try {
-    return JSON.parse(sessionStorage.getItem(key)) ?? fallback;
+    return JSON.parse(recoveryStorage().getItem(key)) ?? fallback;
   } catch { return fallback; }
 }
 
 export function rememberIdentity(key, value) {
   try {
-    if (value) sessionStorage.setItem(key, JSON.stringify(value));
-    else sessionStorage.removeItem(key);
+    if (value) recoveryStorage().setItem(key, JSON.stringify(value));
+    else recoveryStorage().removeItem(key);
   } catch { /* An unavailable store still permits read recovery in this page. */ }
 }
 

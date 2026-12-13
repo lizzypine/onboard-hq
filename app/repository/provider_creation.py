@@ -19,15 +19,18 @@ from db.queries import fetch_provider
 
 
 async def existing_creation(
-    conn: AsyncConnection[dict[str, Any]], request: CreateProviderRequest
+    conn: AsyncConnection[dict[str, Any]],
+    request: CreateProviderRequest,
+    *,
+    workspace_id: int,
 ) -> StoredProvider | None:
     row = await (
         await conn.execute(
             """SELECT p.id,p.creation_request_id,p.name,p.checklist_template_id,
         c.provider_type_id,p.proposed_start_date FROM providers p
         JOIN checklist_templates c ON c.id=p.checklist_template_id
-        WHERE p.creation_request_id=%s""",
-            (request.creation_request_id,),
+        WHERE p.creation_request_id=%s AND p.workspace_id=%s""",
+            (request.creation_request_id, workspace_id),
         )
     ).fetchone()
     if row is None:
@@ -57,23 +60,26 @@ async def existing_creation(
         ),
         request,
     )
-    return await fetch_provider(conn, row["id"])
+    return await fetch_provider(conn, row["id"], workspace_id=workspace_id)
 
 
 async def insert_provider(
     conn: AsyncConnection[dict[str, Any]],
     request: CreateProviderRequest,
     template: ProviderTypeTemplate,
+    *,
+    workspace_id: int,
 ) -> int:
     row = await (
         await conn.execute(
-            """INSERT INTO providers(creation_request_id,name,checklist_template_id,proposed_start_date)
-        VALUES (%s,%s,%s,%s) RETURNING id""",
+            """INSERT INTO providers(creation_request_id,name,checklist_template_id,proposed_start_date,workspace_id)
+        VALUES (%s,%s,%s,%s,%s) RETURNING id""",
             (
                 request.creation_request_id,
                 request.name,
                 template.checklist_template_id,
                 request.proposed_start_date,
+                workspace_id,
             ),
         )
     ).fetchone()
@@ -111,8 +117,12 @@ async def initialize_additions(
     provider_id: int,
     template: ProviderTypeTemplate,
     additions: Sequence[AdditionalRequirementInput],
+    *,
+    workspace_id: int,
 ) -> None:
-    definitions = await resolve_definitions(conn, [a.name for a in additions])
+    definitions = await resolve_definitions(
+        conn, [a.name for a in additions], workspace_id=workspace_id
+    )
     for addition in additions:
         await conn.execute(
             """INSERT INTO requirements(provider_id,requirement_definition_id,status,scheduled_date,deadline,

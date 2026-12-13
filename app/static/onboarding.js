@@ -14,6 +14,9 @@ import {setupSavedReviews} from "./saved-reviews.js";
 import {setupStatusChoices} from "./status-choices.js";
 import {updateStatusChoices} from "./statuses.js?v=2";
 
+import {bootstrapSession, sessionRequest} from "./session.js";
+
+const session = await bootstrapSession();
 setupDateHelp();
 
 const providerSelect = document.getElementById("provider");
@@ -44,7 +47,7 @@ function text(parent, tag, value) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, options);
+  const response = await sessionRequest(path, options);
   const data = await response.json();
   if (!response.ok) {
     const detail = typeof data.detail === "string" ? data.detail
@@ -285,7 +288,7 @@ document.addEventListener("input", event => {
 const getProvider = () => state.provider;
 const getRole = () => roleSelect.value;
 const askAI = setupAskAI({api, getProvider, getRole});
-const knowledge = setupKnowledgeManager({api, getProvider, getRole});
+const knowledge = setupKnowledgeManager({api, getProvider, getRole, canManageSources: () => session.can_manage_sources});
 comments = setupComments({api, getProvider, getRole, setBusy, onSaved: loadState,
   canCompose: () => !checklist?.hasEditor(),
   onCancel: () => requirementHistory.cancelEdit(),

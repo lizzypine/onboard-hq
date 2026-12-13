@@ -138,7 +138,7 @@ def test_missing_provider_does_not_recreate_or_match_a_duplicate_name(
         ).fetchone()[0]
         conn.execute("DELETE FROM providers")
         conn.execute(
-            "INSERT INTO providers(creation_request_id,name,checklist_template_id) VALUES (gen_random_uuid(),'Dr. Synthetic Upgrade',%s)",
+            "INSERT INTO providers(creation_request_id,name,checklist_template_id,workspace_id) VALUES (gen_random_uuid(),'Dr. Synthetic Upgrade',%s,(SELECT id FROM workspaces WHERE kind='permanent'))",
             (template,),
         )
     attempt = legacy_attempt(graph)

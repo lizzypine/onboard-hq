@@ -149,3 +149,58 @@ tables or mix old and new workers.
 After new writes begin, an older backup cannot preserve those later changes.
 Stop traffic, preserve the new state, and use a reviewed forward fix or explicit
 reconciliation. Do not automatically restore the older backup and lose new work.
+
+## Demo and owner login cutover
+
+Release `20261212000100_auth_workspaces.sql` with the fully scoped cookie-login
+application as one unit. An old Basic-auth worker must never run against the new
+schema, and a partly scoped application is not a supported intermediate release.
+The procedure above still governs the write freeze, private final backup, verified
+restore to a separate empty database, explicit Neon authorization and recovery.
+
+Before the window, rehearse the auth-specific sequence on disposable PostgreSQL:
+
+```sh
+bash scripts/test.sh uv run pytest tests/test_auth_upgrade.py tests/test_owner_cli.py tests/e2e/test_owner_account.py tests/e2e/test_session_recovery.py
+```
+
+The upgrade rehearsal runs actual pinned pre-workspace code, backs up synthetic
+existing records, restores into a separate empty database, migrates, compares every
+pre-existing relation/value, privately provisions a synthetic owner through a real
+hidden terminal, deletes a demo and checks `Pending: 0`. The down migration must
+refuse once an owner or demo exists. The browser checks exercise the shared form,
+owner retention, independent demos, stale writes and recovery boundaries. These
+commands never use the configured Neon application database or real model calls.
+
+For the separately authorized live release:
+
+1. Stop all workers and traffic, retain a final verified private backup and record
+   provider/checklist/history IDs, retry keys and values. Do not seed or clear
+   existing data. Preserve `.env` secrets privately.
+2. Explicitly migrate using the reviewed direct target and existing dbmate commands
+   above. Expect eleven applied migrations and `Pending: 0`. Existing rows belong
+   to the one permanent workspace; no login account is created automatically.
+3. In a private interactive terminal targeting that verified database, run
+   `uv run --env-file .env python -m app.accounts create-owner`. Enter the new
+   personal username and a 15–128 character password through the hidden prompts.
+   Do not pass a password in argv, shell history, chat, build settings or seed data.
+4. Start only the matching application with `APP_ENV=production`, `APP_ORIGIN` set
+   to its exact HTTPS origin and the existing `DEMO_PASSWORD` supplied at runtime.
+   Confirm 39 application tables, 21 integer identity columns and all 68 explicit
+   foreign keys, plus unchanged permanent records and shared source originals.
+5. Privately verify the personal account sees existing data, logout retains it and
+   another owner browser session remains valid. Verify demo baseline/banner and
+   demo creation/edit/logout/re-login returning to a fresh baseline. Demo source
+   management must be unavailable. Keep writes frozen until checks pass.
+6. Reload existing tabs onto the new login page. Old unbound application recovery
+   entries are discarded at authenticated bootstrap; they cannot be replayed under
+   the permanent account. Unrelated browser storage is preserved. Reopen traffic
+   after the coordinated checks pass.
+
+Sessions expire after eight hours. Expiry denies access immediately; cleanup runs
+at startup and every five minutes in bounded batches. `python -m
+app.session_cleanup` performs one explicit batch. Personal password recovery is
+`uv run --env-file .env python -m app.accounts reset-password` in a private
+terminal; it revokes all owner sessions and preserves records. There is no public
+signup/reset page. Rollback after account creation uses the verified backup and
+write-freeze procedure, never an unguarded schema downgrade.

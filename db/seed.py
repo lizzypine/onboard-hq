@@ -1,29 +1,25 @@
 """Explicit, repeatable synthetic development seed; never run at startup."""
 
 import asyncio
-from datetime import date
-from uuid import NAMESPACE_URL, uuid5
 
+from app.auth_models import OperatorAccess
 from app.database import DatabasePool, create_pool, database_url
+from app.demo_baseline import (
+    INITIAL_STATUSES,
+    KEKOA_CREATION_REQUEST_ID,
+    SAMPLE_START_DATE,
+)
 from app.models import Requirement, StoredProvider
 from app.provider_models import CreateProviderRequest
 from app.repository import connection
 from app.repository.catalog import CatalogRepository
 from app.repository.providers import ProviderRepository
+from app.repository.workspaces import permanent_access
 from db.queries import fetch_provider
-
-KEKOA_CREATION_REQUEST_ID = uuid5(NAMESPACE_URL, "onboard-hq:provider:kekoa-ejemplo")
-INITIAL_STATUSES = {
-    "Offer letter": "Signed",
-    "Hawaii dental license": "Received",
-    "Drug screening": "Scheduled",
-    "State NED license": "Outstanding",
-    "Insurance credentialing": "Pending",
-}
 
 
 async def seed_synthetic(pool: DatabasePool) -> StoredProvider:
-    provider = await _seed_provider(pool)
+    provider = await _seed_provider(pool, await permanent_access(pool))
     async with connection(pool) as conn:
         # Preserve repeatable seeding on the earlier normalized onboarding schema.
         installed = await (
@@ -36,16 +32,18 @@ async def seed_synthetic(pool: DatabasePool) -> StoredProvider:
     return provider
 
 
-async def _seed_provider(pool: DatabasePool) -> StoredProvider:
+async def _seed_provider(pool: DatabasePool, access: OperatorAccess) -> StoredProvider:
     async with connection(pool) as conn:
         existing = await (
             await conn.execute(
-                "SELECT id FROM providers WHERE creation_request_id=%s",
-                (KEKOA_CREATION_REQUEST_ID,),
+                "SELECT id FROM providers WHERE creation_request_id=%s AND workspace_id=%s",
+                (KEKOA_CREATION_REQUEST_ID, access.workspace_id),
             )
         ).fetchone()
         if existing is not None:
-            return await fetch_provider(conn, existing["id"])
+            return await fetch_provider(
+                conn, existing["id"], workspace_id=access.workspace_id
+            )
         latest = await (
             await conn.execute("""SELECT c.template_version FROM checklist_templates c
             JOIN provider_types t ON t.id=c.provider_type_id WHERE lower(btrim(t.name))='dentist'
@@ -58,14 +56,14 @@ async def _seed_provider(pool: DatabasePool) -> StoredProvider:
     template = await CatalogRepository(pool).ensure_version(
         "Dentist", list(INITIAL_STATUSES), template_version=1
     )
-    return await ProviderRepository(pool).initialize_provider(
+    return await ProviderRepository(pool, access).initialize_provider(
         CreateProviderRequest(
             creation_request_id=KEKOA_CREATION_REQUEST_ID,
             name="Dr. Kekoa Ejemplo",
             provider_type_id=template.id,
             checklist_template_id=template.checklist_template_id,
             template_fingerprint=template.template_fingerprint,
-            proposed_start_date=date(2026, 12, 1),
+            proposed_start_date=SAMPLE_START_DATE,
         ),
         {
             name: Requirement(

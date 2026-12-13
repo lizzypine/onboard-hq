@@ -21,6 +21,7 @@ from app.models import Requirement
 from app.provider_models import CreateProviderRequest
 from app.repository.catalog import CatalogRepository
 from app.repository.providers import ProviderRepository
+from tests.auth_fixtures import operator_access
 from tests.database import configured_test_url
 
 
@@ -34,7 +35,7 @@ def _post_update(client, request):
                 [r.name for r in request.provider.requirements],
                 template_version=2,
             )
-            return await ProviderRepository(pool).initialize_provider(
+            return await ProviderRepository(pool, operator_access(pool)).initialize_provider(
                 CreateProviderRequest(
                     creation_request_id=uuid4(),
                     name=request.provider.name,

@@ -7,6 +7,7 @@ import pytest
 
 from app.database import create_pool
 from app.repository.knowledge import KnowledgeRepository
+from tests.auth_fixtures import operator_access
 from tests.test_knowledge import create, internal_id, publish
 
 
@@ -23,7 +24,7 @@ def test_acronym_and_semantic_paths_share_scope_and_fuse_candidates(client, db_u
 
     async def check():
         async with create_pool(db_url) as pool:
-            corpus = await KnowledgeRepository(pool).corpus_snapshot(
+            corpus = await KnowledgeRepository(pool, operator_access(pool)).corpus_snapshot(
                 "Dentist", "HI", date(2026, 11, 23)
             )
             # The numeric search vector equals the cross-match passage's stored vector.
@@ -34,7 +35,7 @@ def test_acronym_and_semantic_paths_share_scope_and_fuse_candidates(client, db_u
                     )
                 ).fetchone()
             vector = [float(v) for v in raw["val"].strip("[]").split(",")]
-            result = await QARepository(pool).retrieve(corpus, "ADEX", vector)
+            result = await QARepository(pool, operator_access(pool)).retrieve(corpus, "ADEX", vector)
             assert len(result) == 3
             assert result[0].chunk.section == "Cross match"
             ranks = {
@@ -62,7 +63,7 @@ def test_shared_path_eligibility_excludes_pending_expired_future_and_wrong_scope
             await CatalogRepository(pool).ensure_version(
                 "Dental Hygienist", ["Synthetic requirement"], template_version=1
             )
-            knowledge = KnowledgeRepository(pool)
+            knowledge = KnowledgeRepository(pool, operator_access(pool))
             text = "ADEX approved synthetic evidence."
             passages = [{"section": "ADEX", "text": text, "page": 1}]
             rev = {"revision": "Fixture 1"}
@@ -98,7 +99,7 @@ def test_shared_path_eligibility_excludes_pending_expired_future_and_wrong_scope
                 "Dentist", "HI", date(2026, 11, 23)
             )
             [query] = await SyntheticEmbeddings().embed([text])
-            [match] = await QARepository(pool).retrieve(corpus, "ADEX", query)
+            [match] = await QARepository(pool, operator_access(pool)).retrieve(corpus, "ADEX", query)
             assert match.chunk.version_id == eligible.id
             assert (match.keyword_rank, match.vector_rank) == (1, 1)
 
@@ -130,7 +131,7 @@ def test_adjacent_exception_and_continuation_survive_full_rank_lists(
 
     async def check():
         async with create_pool(db_url) as pool:
-            knowledge = KnowledgeRepository(pool)
+            knowledge = KnowledgeRepository(pool, operator_access(pool))
             anchor = chunk(
                 "§16-79-144", "§16-79-144 established dentists need 32 CE hours.", 29
             )
@@ -167,7 +168,7 @@ def test_adjacent_exception_and_continuation_survive_full_rank_lists(
                 "Dentist", "HI", date(2026, 11, 23)
             )
             [query] = await ControlledEmbeddings().embed([anchor["text"]])
-            ranked = await QARepository(pool).retrieve(
+            ranked = await QARepository(pool, operator_access(pool)).retrieve(
                 corpus, "§16-79-144 CE hours", query
             )
             context = [p.chunk.text for p in ranked if p.context_order is not None]
@@ -207,7 +208,7 @@ def test_offline_question_rubric_retrieves_required_source_versions_and_provenan
 
     async def seed():
         async with create_pool(db_url) as pool:
-            repo = KnowledgeRepository(pool)
+            repo = KnowledgeRepository(pool, operator_access(pool))
             return {
                 source: await publish_passages(
                     repo,
@@ -309,7 +310,7 @@ def test_dental_ce_retrieves_only_applicable_scope_rows_despite_initial_license_
             await CatalogRepository(pool).ensure_version(
                 "Dental Hygienist", ["Synthetic requirement"], template_version=1
             )
-            knowledge = KnowledgeRepository(pool)
+            knowledge = KnowledgeRepository(pool, operator_access(pool))
             renewal = await publish_passages(
                 knowledge, "board-renewal", revision, passages(expected_quote)
             )
@@ -392,7 +393,7 @@ def test_newly_effective_unrelated_topic_does_not_stale_dental_answer(
 
     async def seed():
         async with create_pool(db_url) as pool:
-            repo = KnowledgeRepository(pool)
+            repo = KnowledgeRepository(pool, operator_access(pool))
             await publish_passages(
                 repo,
                 "ned-instructions",
@@ -455,7 +456,7 @@ def test_unidentified_question_family_reaches_cross_topic_source_in_either_row(
     async def seed():
         async with create_pool(db_url) as pool:
             return await publish_passages(
-                KnowledgeRepository(pool),
+                KnowledgeRepository(pool, operator_access(pool)),
                 source,
                 {"revision": "Synthetic scope test"},
                 [{"section": "Renewal", "page": None, "text": quote}],
@@ -500,7 +501,7 @@ def test_broad_questions_from_either_row_retrieve_all_configured_topics(
 
     async def seed():
         async with create_pool(db_url) as pool:
-            repo = KnowledgeRepository(pool)
+            repo = KnowledgeRepository(pool, operator_access(pool))
             versions = []
             for topic, source in by_topic.items():
                 labels = {topic} | (extras if source == "internal-guide" else set())
@@ -556,7 +557,7 @@ async def publish_education_sources(db_url, provider_type="Dentist"):
     from tests.qa_fixtures import publish_passages
 
     async with create_pool(db_url) as pool:
-        repo = KnowledgeRepository(pool)
+        repo = KnowledgeRepository(pool, operator_access(pool))
         versions = {}
         for source, excerpt in (
             (

@@ -16,6 +16,7 @@ from app.repository.providers import ProviderRepository
 from app.repository.updates import UpdateRepository
 from app.rules.provider_state import ProviderArchivedConflict
 from app.rules.providers import ProviderTemplateConflict
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database, migrate_test_database
 from tests.test_normalized_workflows import provider_fixture
 
@@ -48,7 +49,7 @@ def test_new_provider_rejects_membership_changed_while_waiting_for_template_lock
                     (template.checklist_template_id,),
                 )
                 pending = asyncio.create_task(
-                    ProviderRepository(pool).create_from_template(
+                    ProviderRepository(pool, operator_access(pool)).create_from_template(
                         CreateProviderRequest(
                             creation_request_id=uuid4(),
                             name="Synthetic race",
@@ -78,7 +79,7 @@ def test_new_provider_rejects_membership_changed_while_waiting_for_template_lock
                     if not pending.done():
                         pending.cancel()
                         await asyncio.gather(pending, return_exceptions=True)
-            assert await ProviderRepository(pool).list_providers() == []
+            assert await ProviderRepository(pool, operator_access(pool)).list_providers() == []
 
     with disposable_database() as url:
         migrate_test_database(url)
@@ -92,7 +93,7 @@ def test_provider_lock_serializes_inflight_work_with_archive_or_delete(operation
     async def scenario(url):
         async with create_pool(url) as pool:
             provider = await provider_fixture(pool)
-            updates = UpdateRepository(pool)
+            updates = UpdateRepository(pool, operator_access(pool))
             claim = await updates.claim(
                 SubmitUpdateRequest(
                     provider_id=provider.id,
@@ -111,7 +112,7 @@ def test_provider_lock_serializes_inflight_work_with_archive_or_delete(operation
                         (provider.id,),
                     )
                 action = (
-                    ChecklistRepository(pool).edit(
+                    ChecklistRepository(pool, operator_access(pool)).edit(
                         provider.id,
                         provider.requirements[0].id,
                         ChecklistEditRequest(
@@ -147,7 +148,7 @@ def test_provider_lock_serializes_inflight_work_with_archive_or_delete(operation
                         pending.cancel()
                         await asyncio.gather(pending, return_exceptions=True)
             if operation != "complete_delete":
-                current = await ProviderRepository(pool).get_provider(provider.id)
+                current = await ProviderRepository(pool, operator_access(pool)).get_provider(provider.id)
                 assert current.archived_at is not None
                 assert (
                     current.requirements[0].status,

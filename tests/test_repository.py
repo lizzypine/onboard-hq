@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.database import create_pool
 from app.repository.catalog import CatalogRepository
+from tests.auth_fixtures import operator_access
 from tests.database import disposable_database
 
 
@@ -90,7 +91,7 @@ def test_different_types_initialize_distinct_synthetic_checklists(db_url):
 
     async def exercise():
         async with create_pool(db_url) as pool:
-            repository = ProviderRepository(pool)
+            repository = ProviderRepository(pool, operator_access(pool))
             for name in ("Type A", "Type B"):
                 template = await CatalogRepository(pool).ensure_version(
                     name, [name + " requirement"], template_version=1

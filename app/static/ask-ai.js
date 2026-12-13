@@ -1,5 +1,7 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 import {renderAnswer} from "./ask-ai-answer.js?v=4";
 import {askStream} from "./ask-stream.js";
 import {setupAskHelp} from "./ask-help.js";
@@ -17,7 +19,7 @@ export function setupAskAI({api, getProvider, getRole}) {
   const hideHelp = setupAskHelp();
   const waiting = setupAskWaiting({region: answer, status});
   // Older clients retained only UUIDs here. They no longer have a recovery endpoint.
-  try { sessionStorage.removeItem("onboard-hq:pending-questions:v1"); } catch { /* Storage may be unavailable. */ }
+  try { recoveryStorage().removeItem("onboard-hq:pending-questions:v1"); } catch { /* Storage may be unavailable. */ }
 
   let selection = null;
   let view = null;

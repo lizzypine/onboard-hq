@@ -1,5 +1,6 @@
 """Routes and the synthetic provider onboarding page."""
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,6 +14,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agent import build_agent
+from app.auth_errors import AUTH_ERRORS, auth_http_error
+from app.auth_middleware import SessionAuthMiddleware
+from app.auth_routes import router as auth_router
 from app.checklist import edit_checklist
 from app.checklist_models import ChecklistEdit, ChecklistEditRequest
 from app.comment_routes import router as comment_router
@@ -23,8 +27,7 @@ from app.database import (
     create_pool,
     database_url,
 )
-from app.demo_auth import DemoBasicAuthMiddleware
-from app.dependencies import get_pool
+from app.dependencies import Access, get_pool
 from app.embeddings import EmbeddingUnavailable
 from app.knowledge_routes import router as knowledge_router
 from app.models import (
@@ -70,6 +73,7 @@ from app.rules.providers import (
 from app.rules.qa import QuestionConflict, QuestionScopeError
 from app.rules.review import ReviewConflict, ReviewForbidden, ReviewValidationError
 from app.rules.status_choices import StatusChoiceConflict, StatusChoiceForbidden
+from app.session_cleanup import run_cleanup_loop
 from app.source_extraction import SourceError
 from app.status_choice_routes import router as status_choice_router
 
@@ -84,9 +88,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.pool = pool
     if pool is not None:
         await pool.open()
+    cleanup = asyncio.create_task(run_cleanup_loop(pool)) if pool is not None else None
     try:
         yield
     finally:
+        if cleanup is not None:
+            cleanup.cancel()
+            await asyncio.gather(cleanup, return_exceptions=True)
         if pool is not None:
             await pool.close()
 
@@ -102,9 +110,10 @@ async def health() -> dict[str, str]:
 
 
 def get_repository(
+    access: Access,
     pool: Annotated[DatabasePool, Depends(get_pool)],
 ) -> ProviderRepository:
-    return ProviderRepository(pool)
+    return ProviderRepository(pool, access)
 
 
 async def database_error(_request: Request, _error: Exception) -> JSONResponse:
@@ -154,23 +163,25 @@ async def provider(
 
 @router.post("/providers/{provider_id}/archive", response_model=StoredProvider)
 async def archive_provider(
+    access: Access,
     provider_id: ResourcePath,
     pool: Annotated[DatabasePool, Depends(get_pool)],
     role: Annotated[DemoRole, Header(alias="X-Demo-Role")] = "proposer",
 ) -> StoredProvider:
     return await change_archive_state(
-        ProviderLifecycleRepository(pool), provider_id, True, role
+        ProviderLifecycleRepository(pool, access), provider_id, True, role
     )
 
 
 @router.post("/providers/{provider_id}/restore", response_model=StoredProvider)
 async def restore_provider(
+    access: Access,
     provider_id: ResourcePath,
     pool: Annotated[DatabasePool, Depends(get_pool)],
     role: Annotated[DemoRole, Header(alias="X-Demo-Role")] = "proposer",
 ) -> StoredProvider:
     return await change_archive_state(
-        ProviderLifecycleRepository(pool), provider_id, False, role
+        ProviderLifecycleRepository(pool, access), provider_id, False, role
     )
 
 
@@ -193,9 +204,11 @@ async def index() -> str:
     "/providers/{provider_id}/checklist-edits", response_model=list[ChecklistEdit]
 )
 async def checklist_history(
-    provider_id: ResourcePath, pool: Annotated[DatabasePool, Depends(get_pool)]
+    access: Access,
+    provider_id: ResourcePath,
+    pool: Annotated[DatabasePool, Depends(get_pool)],
 ) -> list[ChecklistEdit]:
-    return await ChecklistRepository(pool).list_for_provider(provider_id)
+    return await ChecklistRepository(pool, access).list_for_provider(provider_id)
 
 
 @router.post(
@@ -204,6 +217,7 @@ async def checklist_history(
     status_code=201,
 )
 async def save_checklist_edit(
+    access: Access,
     provider_id: ResourcePath,
     requirement_id: ResourcePath,
     request: ChecklistEditRequest,
@@ -211,7 +225,7 @@ async def save_checklist_edit(
     role: Annotated[DemoRole, Header(alias="X-Demo-Role")] = "proposer",
 ) -> ChecklistEdit:
     return await edit_checklist(
-        ChecklistRepository(pool), provider_id, requirement_id, request, role
+        ChecklistRepository(pool, access), provider_id, requirement_id, request, role
     )
 
 
@@ -222,11 +236,12 @@ def get_agent_factory() -> AgentFactory:
 
 @router.post("/updates/analyze", response_model=SavedUpdate)
 async def analyze_update(
+    access: Access,
     request: SubmitUpdateRequest,
     factory: Annotated[AgentFactory, Depends(get_agent_factory)],
     pool: Annotated[DatabasePool, Depends(get_pool)],
 ) -> SavedUpdate:
-    saved = await submit_update(UpdateRepository(pool), request, factory)
+    saved = await submit_update(UpdateRepository(pool, access), request, factory)
     if saved.failure_category is not None:
         code = {"configuration": 503, "timeout": 504, "model": 502}[
             saved.failure_category
@@ -237,16 +252,20 @@ async def analyze_update(
 
 @router.get("/updates/{update_id}", response_model=SavedUpdate)
 async def saved_update(
-    update_id: ResourcePath, pool: Annotated[DatabasePool, Depends(get_pool)]
+    access: Access,
+    update_id: ResourcePath,
+    pool: Annotated[DatabasePool, Depends(get_pool)],
 ) -> SavedUpdate:
-    return await UpdateRepository(pool).get(update_id)
+    return await UpdateRepository(pool, access).get(update_id)
 
 
 @router.get("/providers/{provider_id}/updates", response_model=list[SavedUpdate])
 async def saved_updates(
-    provider_id: ResourcePath, pool: Annotated[DatabasePool, Depends(get_pool)]
+    access: Access,
+    provider_id: ResourcePath,
+    pool: Annotated[DatabasePool, Depends(get_pool)],
 ) -> list[SavedUpdate]:
-    return await UpdateRepository(pool).list_for_provider(provider_id)
+    return await UpdateRepository(pool, access).list_for_provider(provider_id)
 
 
 async def update_conflict(_request: Request, _error: Exception) -> JSONResponse:
@@ -260,12 +279,15 @@ async def update_conflict(_request: Request, _error: Exception) -> JSONResponse:
 
 @router.post("/suggestions/{suggestion_id}/review", response_model=ReviewDecision)
 async def record_review(
+    access: Access,
     suggestion_id: ResourcePath,
     request: ReviewRequest,
     pool: Annotated[DatabasePool, Depends(get_pool)],
     role: Annotated[DemoRole, Header(alias="X-Demo-Role")] = "proposer",
 ) -> ReviewDecision:
-    return await review_suggestion(ReviewRepository(pool), suggestion_id, request, role)
+    return await review_suggestion(
+        ReviewRepository(pool, access), suggestion_id, request, role
+    )
 
 
 async def review_forbidden(_request: Request, error: Exception) -> JSONResponse:
@@ -301,7 +323,10 @@ def create_app() -> FastAPI:
         redoc_url="/redoc" if documentation else None,
         openapi_url="/openapi.json" if documentation else None,
     )
-    application.add_middleware(DemoBasicAuthMiddleware)
+    application.add_middleware(SessionAuthMiddleware)
+    application.include_router(auth_router)
+    for auth_error_type in AUTH_ERRORS:
+        application.add_exception_handler(auth_error_type, auth_http_error)
     application.include_router(router)
     application.include_router(knowledge_router)
     application.include_router(qa_router)

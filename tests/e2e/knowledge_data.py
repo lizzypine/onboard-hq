@@ -8,6 +8,7 @@ from app.knowledge_models import DraftRequest, KnowledgeScope
 from app.knowledge_sources import source_by_key
 from app.repository.knowledge import KnowledgeRepository
 from app.source_extraction import extract_source
+from tests.auth_fixtures import operator_access
 from tests.fixtures.current_database import run_async
 
 MANAGER = {"X-Demo-Role": "manager"}
@@ -63,7 +64,7 @@ def import_official(
 
     async def save():
         async with create_pool(server.database_url) as pool:
-            return await KnowledgeRepository(pool).create_draft(
+            return await KnowledgeRepository(pool, operator_access(pool)).create_draft(
                 0,
                 request,
                 raw,

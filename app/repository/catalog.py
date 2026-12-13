@@ -29,7 +29,7 @@ def normalized_names(names: Sequence[str]) -> set[str]:
 async def configure_membership(
     conn: AsyncConnection[dict[str, Any]], template_id: int, names: Sequence[str]
 ) -> None:
-    definitions = await resolve_definitions(conn, names)
+    definitions = await resolve_definitions(conn, names, workspace_id=None)
     for key in sorted(definitions):
         await conn.execute(
             "INSERT INTO template_requirements VALUES (%s,%s)",
@@ -38,18 +38,32 @@ async def configure_membership(
 
 
 async def resolve_definitions(
-    conn: AsyncConnection[dict[str, Any]], names: Sequence[str]
+    conn: AsyncConnection[dict[str, Any]],
+    names: Sequence[str],
+    *,
+    workspace_id: int | None,
 ) -> dict[str, int]:
     definitions = {}
     for name in sorted(names, key=normalize_name):
+        existing = await (
+            await conn.execute(
+                """SELECT id FROM requirement_definitions WHERE lower(btrim(name))=lower(btrim(%s))
+            AND (workspace_id IS NULL OR workspace_id=%s) ORDER BY workspace_id NULLS FIRST LIMIT 1""",
+                (name, workspace_id),
+            )
+        ).fetchone()
+        if existing is not None:
+            definitions[normalize_name(name)] = int(existing["id"])
+            continue
         await conn.execute(
-            "INSERT INTO requirement_definitions(name) VALUES (%s) ON CONFLICT DO NOTHING",
-            (name.strip(" "),),
+            "INSERT INTO requirement_definitions(name,workspace_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+            (name.strip(" "), workspace_id),
         )
         definition = await (
             await conn.execute(
-                "SELECT id FROM requirement_definitions WHERE lower(btrim(name))=lower(btrim(%s))",
-                (name,),
+                """SELECT id FROM requirement_definitions WHERE lower(btrim(name))=lower(btrim(%s))
+                AND workspace_id IS NOT DISTINCT FROM %s""",
+                (name, workspace_id),
             )
         ).fetchone()
         if definition is None:

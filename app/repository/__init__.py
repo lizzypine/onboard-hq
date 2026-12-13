@@ -38,12 +38,13 @@ async def lock_retry(conn: AsyncConnection[dict[str, Any]], key: UUID) -> None:
 
 
 async def lock_provider(
-    conn: AsyncConnection[dict[str, Any]], provider_id: int
+    conn: AsyncConnection[dict[str, Any]], provider_id: int, *, workspace_id: int
 ) -> None:
     """All provider-owned mutations take the provider lock before child locks."""
     row = await (
         await conn.execute(
-            "SELECT id FROM providers WHERE id=%s FOR UPDATE", (provider_id,)
+            "SELECT id FROM providers WHERE id=%s AND workspace_id=%s FOR UPDATE",
+            (provider_id, workspace_id),
         )
     ).fetchone()
     if row is None:

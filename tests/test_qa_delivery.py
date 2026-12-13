@@ -14,6 +14,7 @@ from app.qa import ask_question
 from app.qa_agent import build_qa_agent
 from app.qa_models import AskRequest
 from app.repository.qa import QARepository
+from tests.auth_fixtures import operator_access
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.test_qa import evidence, publish_text
 
@@ -85,7 +86,7 @@ def test_licensing_partial_claims_wait_for_exact_evidence_and_qualifications(
                 question="When is ADEX required?",
             )
             answer = await ask_question(
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 request,
                 SyntheticEmbeddings(),
                 lambda: build_qa_agent(TestModel(custom_output_args=output)),
@@ -119,7 +120,7 @@ def test_invalid_complete_citation_never_becomes_a_streamed_claim(
                 pytest.fail("An invalid span was published")
 
             result = await ask_question(
-                QARepository(pool),
+                QARepository(pool, operator_access(pool)),
                 AskRequest(
                     request_id=uuid4(), provider_id=seeded_provider.id, question="ADEX?"
                 ),

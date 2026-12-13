@@ -8,7 +8,7 @@ const manager = {"X-Demo-Role": "manager"};
 const labels = {draft: "Draft", published: "Published", superseded: "Superseded", withdrawn: "Withdrawn"};
 const receipts = {create: "Draft created.", edit: "Draft saved.", publish: "Version published.", withdraw: "Version withdrawn."};
 
-export function setupKnowledgeManager({api, getRole, getProvider}) {
+export function setupKnowledgeManager({api, getRole, getProvider, canManageSources = () => false}) {
   const section = byId("knowledge-sources");
   const catalog = byId("source-catalog");
   const catalogStatus = byId("source-catalog-status");
@@ -27,7 +27,7 @@ export function setupKnowledgeManager({api, getRole, getProvider}) {
   let loading = null;
   let view = null;
   let focusKey = null;
-  const active = () => getRole() === "manager";
+  const active = () => getRole() === "manager" && canManageSources();
   const current = context => active() && dialog.open && view === context;
   const read = path => api(path, {headers: manager});
 

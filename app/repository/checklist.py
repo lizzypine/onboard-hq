@@ -1,10 +1,12 @@
 """Locked atomic checklist edits with append-only retryable evidence."""
 
+from app.auth_models import WorkspaceAccess
 from app.checklist_models import ChecklistEdit, ChecklistEditRequest
 from app.database import DatabasePool
 from app.models import StoredRequirement
-from app.repository import RecordNotFound, connection, lock_provider, lock_retry
+from app.repository import RecordNotFound, lock_provider, lock_retry
 from app.repository.status_choices import applicable_choices
+from app.repository.workspaces import scoped_connection
 from app.rules.checklist import require_edit, require_same_edit
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
@@ -15,12 +17,15 @@ EDIT_QUERY = """SELECT e.*,d.name AS requirement_name FROM checklist_edits e
 
 
 class ChecklistRepository:
-    def __init__(self, pool: DatabasePool) -> None:
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess) -> None:
         self.pool = pool
+        self.access = access
 
     async def list_for_provider(self, provider_id: int) -> list[ChecklistEdit]:
-        async with connection(self.pool) as conn:
-            await fetch_provider(conn, provider_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            await fetch_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
             rows = await (
                 await conn.execute(
                     EDIT_QUERY
@@ -33,19 +38,24 @@ class ChecklistRepository:
     async def edit(
         self, provider_id: int, requirement_id: int, request: ChecklistEditRequest
     ) -> ChecklistEdit:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             await lock_retry(conn, request.operation_id)
             previous = await (
                 await conn.execute(
-                    EDIT_QUERY + " WHERE e.operation_id=%s", (request.operation_id,)
+                    EDIT_QUERY + " WHERE e.operation_id=%s AND e.workspace_id=%s",
+                    (request.operation_id, self.access.workspace_id),
                 )
             ).fetchone()
             if previous is not None:
                 existing = ChecklistEdit.model_validate(previous)
                 require_same_edit(existing, provider_id, requirement_id, request)
                 return existing
-            await lock_provider(conn, provider_id)
-            provider = await fetch_provider(conn, provider_id)
+            await lock_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
+            provider = await fetch_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
             require_active(provider)
             row = await (
                 await conn.execute(

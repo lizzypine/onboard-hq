@@ -2,14 +2,16 @@
 
 from uuid import UUID
 
+from app.auth_models import WorkspaceAccess
 from app.comment_models import CommentRequest, RequirementComment
 from app.database import DatabasePool
 from app.models import DemoRole
-from app.repository import RecordNotFound, connection, lock_provider, lock_retry
+from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.workspaces import scoped_connection
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
 
-COMMENT_QUERY = """SELECT c.*,d.name AS requirement_name FROM requirement_comments c
+COMMENT_QUERY = """SELECT c.id,c.operation_id,c.provider_id,c.requirement_id,c.comment,c.author_role,c.created_at,d.name AS requirement_name FROM requirement_comments c
  JOIN requirements r ON r.id=c.requirement_id AND r.provider_id=c.provider_id
  JOIN requirement_definitions d ON d.id=r.requirement_definition_id"""
 
@@ -19,12 +21,15 @@ class CommentConflict(ValueError):
 
 
 class CommentRepository:
-    def __init__(self, pool: DatabasePool) -> None:
+    def __init__(self, pool: DatabasePool, access: WorkspaceAccess) -> None:
         self.pool = pool
+        self.access = access
 
     async def list_for_provider(self, provider_id: int) -> list[RequirementComment]:
-        async with connection(self.pool) as conn:
-            await fetch_provider(conn, provider_id)
+        async with scoped_connection(self.pool, self.access) as conn:
+            await fetch_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
             rows = await (
                 await conn.execute(
                     COMMENT_QUERY
@@ -35,11 +40,12 @@ class CommentRepository:
             return [RequirementComment.model_validate(row) for row in rows]
 
     async def get(self, provider_id: int, operation_id: UUID) -> RequirementComment:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             row = await (
                 await conn.execute(
-                    COMMENT_QUERY + " WHERE c.provider_id=%s AND c.operation_id=%s",
-                    (provider_id, operation_id),
+                    COMMENT_QUERY
+                    + " WHERE c.provider_id=%s AND c.operation_id=%s AND c.workspace_id=%s",
+                    (provider_id, operation_id, self.access.workspace_id),
                 )
             ).fetchone()
             if row is None:
@@ -53,11 +59,12 @@ class CommentRepository:
         request: CommentRequest,
         role: DemoRole,
     ) -> RequirementComment:
-        async with connection(self.pool) as conn:
+        async with scoped_connection(self.pool, self.access) as conn:
             await lock_retry(conn, request.operation_id)
             previous = await (
                 await conn.execute(
-                    COMMENT_QUERY + " WHERE c.operation_id=%s", (request.operation_id,)
+                    COMMENT_QUERY + " WHERE c.operation_id=%s AND c.workspace_id=%s",
+                    (request.operation_id, self.access.workspace_id),
                 )
             ).fetchone()
             if previous is not None:
@@ -72,8 +79,12 @@ class CommentRepository:
                         "This comment attempt already saved different input."
                     )
                 return saved
-            await lock_provider(conn, provider_id)
-            provider = await fetch_provider(conn, provider_id)
+            await lock_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
+            provider = await fetch_provider(
+                conn, provider_id, workspace_id=self.access.workspace_id
+            )
             require_active(provider)
             requirement = next(
                 (r for r in provider.requirements if r.id == requirement_id), None
@@ -84,7 +95,7 @@ class CommentRepository:
                 await conn.execute(
                     """INSERT INTO requirement_comments
                     (operation_id,provider_id,requirement_id,comment,author_role)
-                    VALUES (%s,%s,%s,%s,%s) RETURNING *""",
+                    VALUES (%s,%s,%s,%s,%s) RETURNING id,operation_id,provider_id,requirement_id,comment,author_role,created_at""",
                     (
                         request.operation_id,
                         provider_id,

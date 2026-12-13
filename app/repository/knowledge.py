@@ -15,7 +15,7 @@ from app.knowledge_models import (
     SourceIdentity,
     WithdrawRequest,
 )
-from app.repository import connection, lock_retry
+from app.repository import lock_retry
 from app.repository.knowledge_reads import (
     CHUNK,
     Conn,
@@ -31,6 +31,8 @@ from app.repository.knowledge_writes import (
     replace_chunks,
     replace_metadata,
 )
+from app.repository.workspaces import scoped_connection
+from app.rules.auth import require_owner
 from app.rules.knowledge import (
     KnowledgeConflict,
     KnowledgeInvalid,
@@ -73,7 +75,8 @@ class KnowledgeRepository(KnowledgeReads):
         digest: str,
         source: SourceIdentity | None = None,
     ) -> OperationReceipt:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             if saved := await locked_replay(conn, req.operation_id, digest):
                 return saved
             if source:
@@ -118,7 +121,8 @@ class KnowledgeRepository(KnowledgeReads):
     async def edit_draft(
         self, vid: int, req: EditDraftRequest, parsed: Extraction | None, digest: str
     ) -> OperationReceipt:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             if saved := await locked_replay(conn, req.operation_id, digest):
                 return saved
             await row(
@@ -152,7 +156,8 @@ class KnowledgeRepository(KnowledgeReads):
         space: EmbeddingSpace,
         vectors: list[list[float]],
     ) -> OperationReceipt:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             if saved := await locked_replay(conn, req.operation_id, digest):
                 return saved
             _, active = await state(conn, True)
@@ -190,7 +195,8 @@ class KnowledgeRepository(KnowledgeReads):
     async def withdraw(
         self, vid: int, req: WithdrawRequest, digest: str
     ) -> OperationReceipt:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             if saved := await locked_replay(conn, req.operation_id, digest):
                 return saved
             await state(conn, True)
@@ -205,7 +211,8 @@ class KnowledgeRepository(KnowledgeReads):
     async def prepare_space(
         self, model: str, version: str, dimensions: int
     ) -> tuple[int, EmbeddingSpace, list[KnowledgeChunk]]:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             rev, _ = await state(conn, True)
             args = (model, version, dimensions)
             await conn.execute(
@@ -237,7 +244,8 @@ class KnowledgeRepository(KnowledgeReads):
         chunks: list[KnowledgeChunk],
         vectors: list[list[float]],
     ) -> None:
-        async with connection(self.pool) as conn:
+        require_owner(self.access)
+        async with scoped_connection(self.pool, self.access) as conn:
             current, active = await state(conn, True)
             if current != revision:
                 raise KnowledgeConflict(

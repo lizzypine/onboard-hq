@@ -6,6 +6,8 @@ from uuid import uuid4
 import psycopg
 import pytest
 
+from tests.auth_fixtures import operator_access
+
 MANAGER = {"X-Demo-Role": "manager"}
 SCOPE = {"provider_type": "Dentist", "jurisdiction": "HI", "topic": "dental"}
 
@@ -177,7 +179,7 @@ def test_scope_dates_reindex_failure_and_activation(client, db_url):
 
     async def check():
         async with create_pool(db_url) as pool:
-            repo = KnowledgeRepository(pool)
+            repo = KnowledgeRepository(pool, operator_access(pool))
             before = await repo.corpus_snapshot("Dentist", "HI", date(2026, 12, 31))
             assert [x.id for x in before.versions] == [v]
             assert before.chunks[0].version_id == v
@@ -249,7 +251,7 @@ def test_internal_ingest_retains_safe_text_and_unresolved_issues(client, db_url)
 
     async def save():
         async with create_pool(db_url) as pool:
-            return await ingest(KnowledgeRepository(pool), "internal-guide")
+            return await ingest(KnowledgeRepository(pool, operator_access(pool)), "internal-guide")
 
     receipt = asyncio.run(save())
     v = client.get(f"/knowledge/versions/{receipt.version_id}", headers=MANAGER).json()
@@ -288,7 +290,7 @@ def test_official_original_provenance_and_download_safety(client, db_url, monkey
     async def save():
         async with create_pool(db_url) as pool:
             return await knowledge_sources.ingest(
-                KnowledgeRepository(pool), "board-laws"
+                KnowledgeRepository(pool, operator_access(pool)), "board-laws"
             )
 
     v = asyncio.run(save()).version_id
@@ -330,7 +332,7 @@ def test_requirement_context_is_bound_to_saved_type_and_definition(
 
     async def bindings():
         async with create_pool(db_url) as pool:
-            return await KnowledgeRepository(pool).requirement_topics(
+            return await KnowledgeRepository(pool, operator_access(pool)).requirement_topics(
                 seeded_provider.id
             )
 
@@ -359,7 +361,7 @@ def test_source_operation_waits_for_embedding_space_activation(
 
     async def scenario():
         async with create_pool(db_url) as pool:
-            repo = KnowledgeRepository(pool)
+            repo = KnowledgeRepository(pool, operator_access(pool))
             previous = await repo.current_space()
             revision, next_space, _ = await repo.prepare_space(
                 new_client.model, new_client.version, new_client.dimensions

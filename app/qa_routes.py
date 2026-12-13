@@ -12,8 +12,9 @@ from app.assistant_agent import (
     get_progress_agent_factory,
     get_question_planner_factory,
 )
+from app.auth_stream import SessionStreamingResponse
 from app.database import DatabasePool
-from app.dependencies import get_pool
+from app.dependencies import Access, get_pool
 from app.embeddings import EmbeddingClient, get_embedding_client
 from app.monitoring import get_monitoring_date
 from app.qa import QAClock, ask_question
@@ -32,6 +33,7 @@ def get_qa_clock() -> QAClock:
 
 @router.post("/qa/ask", response_model=QuestionAnswer)
 async def ask(
+    access: Access,
     request: AskRequest,
     pool: Annotated[DatabasePool, Depends(get_pool)],
     embeddings: Annotated[EmbeddingClient, Depends(get_embedding_client)],
@@ -43,10 +45,12 @@ async def ask(
     ],
     accept: Annotated[str, Header()] = "application/json",
 ) -> QuestionAnswer | StreamingResponse:
+    repo = QARepository(pool, access)
+
     async def answer(publish: AnswerSink | None = None) -> QuestionAnswer:
         if request.mode == "unified":
             return await ask_unified(
-                QARepository(pool),
+                repo,
                 request,
                 embeddings,
                 agent_factory,
@@ -56,9 +60,15 @@ async def ask(
                 publish,
             )
         return await ask_question(
-            QARepository(pool), request, embeddings, agent_factory, clock, publish
+            repo,
+            request,
+            embeddings,
+            agent_factory,
+            clock,
+            publish,
         )
 
     if "application/x-ndjson" in [value.strip() for value in accept.split(",")]:
-        return stream_answer(answer, request)
+        response = stream_answer(answer, request)
+        return SessionStreamingResponse(response, repo.validate_access) if access.mode == "session" else response
     return await answer()

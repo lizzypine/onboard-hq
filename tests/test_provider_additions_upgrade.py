@@ -17,8 +17,10 @@ from app.models import (
 )
 from app.repository.updates import UpdateRepository
 from db.seed import seed_synthetic
+from tests.auth_fixtures import operator_access
 from tests.database import ROOT, disposable_database, migrate_test_database
 from tests.fixtures.legacy_database import dbmate
+from tests.fixtures.preworkspace_database import initialize_preworkspace_history
 
 
 def stored_rows(url, historical=None):
@@ -49,6 +51,8 @@ def stored_rows(url, historical=None):
             if table in {"checklist_edits", "review_decisions"}:
                 for row in rows:
                     row.pop("comment", None)
+            for row in rows:
+                row.pop("workspace_id", None)
             result[table] = sorted(json.dumps(row, sort_keys=True) for row in rows)
     return result
 
@@ -56,7 +60,7 @@ def stored_rows(url, historical=None):
 async def initialize_history(url):
     async with create_pool(url) as pool:
         provider = await seed_synthetic(pool)
-        updates = UpdateRepository(pool)
+        updates = UpdateRepository(pool, operator_access(pool))
         claim = await updates.claim(
             SubmitUpdateRequest(
                 provider_id=provider.id,
@@ -121,7 +125,7 @@ def test_additions_upgrade_preserves_version_four_evidence_and_seed(tmp_path):
     with disposable_database() as url:
         result = dbmate(url, "up", migrations=four)
         assert result.returncode == 0, result.stderr
-        asyncio.run(initialize_history(url))
+        initialize_preworkspace_history(url)
         before = stored_rows(url)
         assert len(before) == 12
         assert (
@@ -147,7 +151,7 @@ def test_additions_upgrade_preserves_version_four_evidence_and_seed(tmp_path):
         with psycopg.connect(url) as conn:
             assert conn.execute(
                 "SELECT count(*) FROM schema_migrations"
-            ).fetchone() == (10,)
+            ).fetchone() == (11,)
             assert conn.execute(
                 "SELECT count(*) FROM requirements WHERE checklist_template_id IS NULL OR initial_status IS NOT NULL OR initial_scheduled_date IS NOT NULL OR initial_deadline IS NOT NULL"
             ).fetchone() == (0,)

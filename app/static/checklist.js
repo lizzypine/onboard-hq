@@ -1,5 +1,7 @@
 "use strict";
 
+import {recoveryStorage} from "./session-storage.js";
+
 import {statusBadge} from "./statuses.js?v=2";
 import {createChecklistEditor} from "./checklist-editor.js?v=2";
 import {orderChecklist} from "./checklist-order.js";
@@ -27,7 +29,7 @@ function savedCell(row, label, value, className = "") {
 
 function restoreAttempt() {
   try {
-    const value = JSON.parse(sessionStorage.getItem(pendingKey));
+    const value = JSON.parse(recoveryStorage().getItem(pendingKey));
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (value && Number.isSafeInteger(value.providerId) && value.providerId > 0 && Number.isSafeInteger(value.requirementId) && value.requirementId > 0 && uuid.test(value.body?.operation_id)
         && typeof value.providerName === "string" && typeof value.body.status === "string"
@@ -59,7 +61,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
   let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;
 
   let legacyAttempt = null, legacyResult = null, legacyBusy = false, legacyMessage = "";
-  try { legacyAttempt = inspectLegacyAttempt(sessionStorage); } catch { /* Keep current in-memory recovery available. */ }
+  try { legacyAttempt = inspectLegacyAttempt(recoveryStorage()); } catch { /* Keep current in-memory recovery available. */ }
   const legacyRegion = document.createElement("section");
   legacyRegion.setAttribute("aria-label", "Older checklist save");
   const legacyStatus = text(legacyRegion, "p", "");
@@ -84,7 +86,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
   function forgetLegacy() {
     legacyAttempt = null;
     legacyResult = null;
-    try { sessionStorage.removeItem(legacyAttemptKey); } catch { /* A future reload can safely confirm again. */ }
+    try { recoveryStorage().removeItem(legacyAttemptKey); } catch { /* A future reload can safely confirm again. */ }
   }
 
   async function recoverLegacy() {
@@ -118,8 +120,8 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
 
   function remember() {
     try {
-      if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
-      else sessionStorage.removeItem(pendingKey);
+      if (pending) recoveryStorage().setItem(pendingKey, JSON.stringify(pending));
+      else recoveryStorage().removeItem(pendingKey);
     } catch { /* The current page still retains the operation identity. */ }
   }
 

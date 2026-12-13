@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, Path, Response
 
 from app import knowledge
 from app.database import DatabasePool
-from app.dependencies import get_pool
+from app.dependencies import Access, get_pool
 from app.embeddings import EmbeddingClient, get_embedding_client
 from app.knowledge_models import (
     DraftRequest,
@@ -26,8 +26,10 @@ router = APIRouter(prefix="/knowledge")
 Role = Annotated[DemoRole, Header(alias="X-Demo-Role")]
 
 
-def repository(pool: Annotated[DatabasePool, Depends(get_pool)]) -> KnowledgeRepository:
-    return KnowledgeRepository(pool)
+def repository(
+    access: Access, pool: Annotated[DatabasePool, Depends(get_pool)]
+) -> KnowledgeRepository:
+    return KnowledgeRepository(pool, access)
 
 
 Repo = Annotated[KnowledgeRepository, Depends(repository)]
@@ -39,8 +41,8 @@ async def documents(repo: Repo, role: Role = "proposer") -> list[KnowledgeDocume
 
 
 @router.get("/review-options")
-def review_options(role: Role = "proposer") -> SourceReviewOptions:
-    return knowledge.source_review_options(role)
+def review_options(access: Access, role: Role = "proposer") -> SourceReviewOptions:
+    return knowledge.source_review_options(role, access)
 
 
 @router.get("/providers/{provider_id}/requirement-topics")
