@@ -121,6 +121,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/auth.css?v=2">
   <link rel="stylesheet" href="/static/brand.css">
   <link rel="stylesheet" href="/static/dashboard.css">
+  <link rel="stylesheet" href="/static/selects.css?v=1">
   <style>body[data-session-pending] > main, body[data-session-pending] > .app-chrome { visibility: hidden; }</style>
   <script src="/static/onboarding.js?v=24" type="module"></script>
 </head>
