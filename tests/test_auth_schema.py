@@ -22,8 +22,8 @@ def demo(conn):
         "INSERT INTO workspaces(kind) VALUES ('demo') RETURNING id"
     ).fetchone()[0]
     conn.execute(
-        """INSERT INTO auth_sessions(workspace_id,workspace_kind,token_digest,expires_at)
-        VALUES (%s,'demo',%s,clock_timestamp()+interval '1 hour')""",
+        """INSERT INTO auth_sessions(workspace_id,workspace_kind,token_digest,expires_at,demo_generation)
+        VALUES (%s,'demo',%s,clock_timestamp()+interval '1 hour',1)""",
         (workspace, uuid4().bytes + uuid4().bytes),
     )
     return workspace

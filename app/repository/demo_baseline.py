@@ -47,4 +47,5 @@ async def initialize_demo(conn: Conn, workspace_id: int) -> StoredProvider:
             for name in template.requirements
         },
     )
+    await conn.execute("UPDATE demo_usage SET providers_count=1 WHERE workspace_id=%s", (workspace_id,))
     return await fetch_provider(conn, provider_id, workspace_id=workspace_id)

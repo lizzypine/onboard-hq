@@ -1005,14 +1005,26 @@ coordinated cutover; the generated snapshot is not evidence of Neon migration.
 The [public demo abuse design](superpowers/specs/2026-12-13-public-demo-abuse-design.md)
 proposes Turnstile-verified demo login, shared admission limits, bounded demo data,
 reliable expiry cleanup, and operator-controlled revocation on the existing Cloud
-Run deployment. This is a proposed target for review, not implemented schema in
-`db/schema.sql` and not authorization to migrate Neon or deploy cloud resources.
+Run deployment. The complete design remains the target; implementing it does not
+authorize migrating Neon or deploying cloud resources.
+
+The schema foundation is implemented in
+`db/migrations/20261213000100_public_demo_limits.sql` and the generated
+`db/schema.sql`: shared disabled-by-default demo control, immutable captured
+session generations, workspace usage counters, four reusable AI slots, and
+expiring challenge digest storage. New login transactions cap retained demo
+workspaces at 50 and initialize sample provider usage. Generation checks apply to
+session resolution and scoped transactions; legacy demos are backfilled at
+generation zero and cannot authenticate through the new code. Permanent sessions
+and data are preserved. Runtime AI/storage charging, Turnstile verification,
+scheduled draining and the private operator CLI remain later implementation tasks.
+The snapshot is not evidence of a live Neon migration.
 
 The target adds cascading per-demo-workspace aggregate usage counters and expiring
 AI admission metadata, a singleton demo enabled/generation control captured by
 demo sessions, bounded global lease slots, and an expiring digest-only accepted
-challenge replay guard. Exact DDL/constraint names belong in the implementation
-plan. Permanent sessions and source material do not consume demo quotas.
+challenge replay guard. Concrete DDL/constraint names are in the migration and
+implementation plan. Permanent sessions and source material do not consume demo quotas.
 
 Counters contain no question text, answers, UUIDs, plans, evidence, citations,
 or question associations. The temporary-question/no-new-question-owned-writes

@@ -32,7 +32,7 @@ def test_delayed_logout_response_cannot_expire_a_newer_cookie(monkeypatch):
         async def logout(self, access):
             calls.append(access.context_id)
     monkeypatch.setattr("app.auth_routes.SessionRepository", Sessions)
-    access = SessionAccess(session_id=1, context_id=uuid4(), workspace_id=1, kind="demo")
+    access = SessionAccess(session_id=1, context_id=uuid4(), workspace_id=1, kind="demo", demo_generation=1)
     response = asyncio.run(logout(access, None))
     assert calls == [access.context_id]
     assert "set-cookie" not in response.headers

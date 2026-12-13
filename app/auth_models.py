@@ -19,6 +19,7 @@ class SessionAccess(FrozenAuth):
     kind: Literal["demo", "permanent"]
     owner_account_id: int | None = None
     credential_version: int | None = None
+    demo_generation: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def valid_owner(self) -> "SessionAccess":
@@ -29,7 +30,10 @@ class SessionAccess(FrozenAuth):
             raise ValueError("Session ownership is invalid.")
         if self.kind == "demo" and (
             self.owner_account_id is not None or self.credential_version is not None
+            or self.demo_generation is None
         ):
+            raise ValueError("Session ownership is invalid.")
+        if self.kind == "permanent" and self.demo_generation is not None:
             raise ValueError("Session ownership is invalid.")
         return self
 
