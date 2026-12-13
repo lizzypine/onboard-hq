@@ -13,10 +13,6 @@ toggle.addEventListener("click", () => {
   toggle.setAttribute("aria-label", visible ? "Hide password" : "Show password");
   toggle.setAttribute("aria-pressed", String(visible));
 });
-document.getElementById("use-demo-credentials").addEventListener("click", () => {
-  form.elements.username.value = "demo";
-  password.focus();
-});
 
 async function bootstrap() {
   try {

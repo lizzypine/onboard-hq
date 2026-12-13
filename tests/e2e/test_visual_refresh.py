@@ -7,7 +7,7 @@ PASSWORD = "synthetic-browser-demo-password"
 
 
 @pytest.mark.parametrize("width", [1440, 390])
-def test_login_helper_visibility_and_public_artwork(protected_page, width):
+def test_login_password_visibility_and_public_artwork(protected_page, width):
     page, server = protected_page
     page.set_viewport_size({"width": width, "height": 900})
     page.goto(server.url + "/login")
@@ -15,10 +15,9 @@ def test_login_helper_visibility_and_public_artwork(protected_page, width):
     expect(page.locator(".login-art")).to_be_visible()
     assert page.locator(".login-art").evaluate("img => img.complete && img.naturalWidth > 0")
     expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_enabled()
-    page.get_by_role("button", name="Use demo credentials", exact=True).click()
-    expect(page.get_by_label("Username", exact=True)).to_have_value("demo")
+    expect(page.get_by_role("button", name="Use demo credentials", exact=True)).to_have_count(0)
+    page.get_by_label("Username", exact=True).fill("demo")
     password = page.get_by_label("Password", exact=True)
-    expect(password).to_be_focused()
     expect(password).to_have_value("")
     password.fill("private typing stays here")
     page.get_by_role("button", name="Show password", exact=True).click()
@@ -32,6 +31,21 @@ def test_login_helper_visibility_and_public_artwork(protected_page, width):
     password.fill(PASSWORD)
     page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page.get_by_role("button", name="Analyze update", exact=True)).to_be_enabled()
+
+
+def test_favicon_loads_on_login_and_dashboard(protected_page):
+    from tests.e2e.test_login_sessions import sign_in
+
+    page, server = protected_page
+    page.goto(server.url + "/login")
+    icon = page.locator('link[rel="icon"]')
+    expect(icon).to_have_count(1)
+    href = icon.get_attribute("href")
+    response = page.request.get(server.url + href)
+    assert response.status == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    sign_in(page, server.url)
+    expect(page.locator('link[rel="icon"]')).to_have_attribute("href", href)
 
 
 @pytest.mark.parametrize("width", [1440, 390])

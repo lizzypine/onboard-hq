@@ -6,7 +6,7 @@ PAGE = """<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Onboard HQ</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=plumeria-1">
   <link rel="stylesheet" href="/static/provider-wizard.css?v=4">
   <style>
     * { box-sizing: border-box; }
@@ -118,7 +118,7 @@ PAGE = """<!doctype html>
   <link rel="stylesheet" href="/static/checklist-editor.css?v=2">
   <link rel="stylesheet" href="/static/history.css?v=9">
   <link rel="stylesheet" href="/static/checklist-mobile.css?v=1">
-  <link rel="stylesheet" href="/static/auth.css">
+  <link rel="stylesheet" href="/static/auth.css?v=2">
   <link rel="stylesheet" href="/static/brand.css">
   <link rel="stylesheet" href="/static/dashboard.css">
   <style>body[data-session-pending] > main, body[data-session-pending] > .app-chrome { visibility: hidden; }</style>
