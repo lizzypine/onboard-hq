@@ -20,6 +20,7 @@ CREATE TABLE demo_usage (
     CONSTRAINT demo_usage_minute_check CHECK(ai_minute_start IS NOT NULL OR ai_minute_count=0),
     CONSTRAINT demo_usage_workspace_fk FOREIGN KEY(workspace_id,workspace_kind) REFERENCES workspaces(id,kind) ON DELETE CASCADE
 );
+CREATE INDEX demo_usage_kind ON demo_usage(workspace_kind);
 CREATE TABLE demo_ai_slots (
     slot_id integer PRIMARY KEY CONSTRAINT demo_ai_slots_id_check CHECK(slot_id BETWEEN 1 AND 4),
     workspace_id integer CONSTRAINT demo_ai_slots_workspace_fk REFERENCES demo_usage(workspace_id) ON DELETE SET NULL,

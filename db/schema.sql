@@ -2561,6 +2561,13 @@ CREATE INDEX demo_challenge_claims_expiry ON public.demo_challenge_claims USING 
 
 
 --
+-- Name: demo_usage_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX demo_usage_kind ON public.demo_usage USING btree (workspace_kind);
+
+
+--
 -- Name: knowledge_chunk_terms; Type: INDEX; Schema: public; Owner: -
 --
 
