@@ -3,7 +3,8 @@
 LOGIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in · Onboard HQ</title>
-<link rel="stylesheet" href="/static/brand.css"><link rel="stylesheet" href="/static/auth.css"></head>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=plumeria-1">
+<link rel="stylesheet" href="/static/brand.css"><link rel="stylesheet" href="/static/auth.css?v=2"></head>
 <body class="login-page"><main class="login-shell">
 <div class="login-story">
 <div class="brand"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M3 24l7-7 12 12L41 9l7 7-26 27z"/></svg>Onboard HQ</div>
@@ -22,6 +23,4 @@ LOGIN_PAGE = """<!doctype html>
 <button id="login-submit" class="signin-submit" type="submit" disabled>Sign in</button>
 <p id="login-status" role="status" aria-live="polite">Checking session…</p>
 </form>
-<div class="demo-entry"><button id="use-demo-credentials" type="button">Use demo credentials <span aria-hidden="true">→</span></button>
-<p class="login-hint">Use your personal account, or enter the shared demo password to explore.</p></div>
-</div></div></main><script type="module" src="/static/login.js"></script></body></html>"""
+</div></div></main><script type="module" src="/static/login.js?v=2"></script></body></html>"""

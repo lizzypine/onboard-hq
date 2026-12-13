@@ -13,7 +13,7 @@ from app.rules.auth import AuthenticationRequired, AuthForbidden, SessionChanged
 
 LOGIN_ASSETS = {
     "/static/login.js", "/static/auth.css", "/static/brand.css",
-    "/static/onboarding-landscape.png",
+    "/static/onboarding-landscape.png", "/static/favicon.svg",
 }
 DATA_PREFIXES = {"providers", "provider-types", "updates", "suggestions", "status-choices", "knowledge", "qa"}
 

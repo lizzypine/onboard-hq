@@ -34,7 +34,7 @@ def protected_client(monkeypatch, db_url, seeded_provider):
     [
         ("GET", "/"),
         ("GET", "/static/onboarding.js"),
-        ("GET", "/static/favicon.svg"),
+        ("GET", "/static/favicon.svg/private"),
         ("GET", "/providers"),
         ("GET", "/docs"),
         ("GET", "/openapi.json"),
@@ -52,6 +52,15 @@ def test_missing_credentials_block_every_application_surface(
     assert response.status_code == (303 if path == "/" else 401)
     assert "www-authenticate" not in response.headers
     assert PASSWORD not in response.text
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_login_favicon_is_public_without_exposing_private_assets(protected_client, method):
+    response = protected_client.request(method, "/static/favicon.svg?v=plumeria-1")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert protected_client.get("/static/onboarding.js").status_code == 401
+    assert protected_client.get("/static/other.svg").status_code == 401
 
 
 @pytest.mark.parametrize(

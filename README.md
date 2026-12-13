@@ -44,9 +44,9 @@ uv run pytest
 ## Demo and personal login
 
 Use `/login` for both the shared `demo` account and the one personal account.
-The sunrise/plumeria sign-in page includes a password visibility toggle.
-**Use demo credentials** fills only `demo` and focuses the password field;
-the shared password is still required. The dashboard keeps the demo warning
+The sunrise/plumeria sign-in page includes a password visibility toggle and
+a plumeria tab icon. Personal and demo accounts use the same username/password
+form. The dashboard keeps the demo warning
 above its header, with account identity and **Log out** at the top right.
 Keep the existing `DEMO_PASSWORD`; passwords are compared exactly, including
 significant surrounding whitespace. Each independent demo browser gets its own
