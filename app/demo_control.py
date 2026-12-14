@@ -18,6 +18,7 @@ from app.database import (
 )
 from app.repository import connection
 from app.repository.demo_control import set_demo_enabled
+from app.rules.auth import AuthenticationRequired
 
 
 class DemoStatus(FrozenAuth):
@@ -70,7 +71,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = asyncio.run(_operate(args.operation))
-    except (DatabaseConfigurationError, DatabaseUnavailable, AuthConfigurationError):
+    except (
+        DatabaseConfigurationError,
+        DatabaseUnavailable,
+        AuthConfigurationError,
+        AuthenticationRequired,
+    ):
         print("Demo control is unavailable.")
         return 1
     print(json.dumps(result))

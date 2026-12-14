@@ -64,7 +64,9 @@ def test_dea_abstention_is_not_a_validation_failure(
         assert "Ask AI generation failed" not in caplog.text
     else:
         assert answer["state"] == "failed"
-        assert answer["failure_message"] == "Ask AI is temporarily unavailable."
+        assert answer["failure_message"] == (
+            "Ask AI is temporarily unavailable. Please try again in a minute."
+        )
         assert "Ask AI generation failed (invalid)" in caplog.text
         assert f"reason={reason}" in caplog.text
         assert reason not in json.dumps(answer)
