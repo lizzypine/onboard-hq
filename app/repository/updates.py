@@ -14,8 +14,10 @@ from app.models import (
     UpdateClaim,
 )
 from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.demo_usage import charge_demo_write
 from app.repository.snapshots import load_snapshot, save_snapshot
 from app.repository.workspaces import scoped_connection
+from app.rules.demo_limits import require_demo_input
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
 
@@ -101,7 +103,7 @@ class UpdateRepository:
         self.access = access
 
     async def claim(self, request: SubmitUpdateRequest) -> UpdateClaim:
-        async with scoped_connection(self.pool, self.access) as conn:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.request_id)
             existing = await (
                 await conn.execute(
@@ -118,6 +120,8 @@ class UpdateRepository:
                     conn, request.provider_id, workspace_id=self.access.workspace_id
                 )
                 require_active(provider)
+                require_demo_input(self.access, request)
+                await charge_demo_write(conn, self.access, "updates")
                 existing = await (
                     await conn.execute(
                         """INSERT INTO updates

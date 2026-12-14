@@ -19,6 +19,10 @@ class DemoLimits(FrozenAuth):
     max_ai_submissions: int = Field(default=20, gt=0)
     max_ai_per_minute: int = Field(default=5, gt=0)
     max_output_tokens: int = Field(default=8192, gt=0)
+    max_name_characters: int = Field(default=150, gt=0)
+    max_status_characters: int = Field(default=100, gt=0)
+    max_update_characters: int = Field(default=4000, gt=0)
+    max_request_bytes: int = Field(default=65536, gt=0)
     operation_seconds: int = Field(default=90, gt=0)
     lease_seconds: int = Field(default=120, gt=0)
 
@@ -43,6 +47,10 @@ class DemoCapacityUnavailable(DemoLimitExceeded):
 
 class DemoOutputInvalid(ValueError):
     """Generated demo output exceeded the bounded evidence contract."""
+
+
+class DemoInputInvalid(ValueError):
+    """A new demo mutation exceeds the bounded input contract."""
 
 
 class DemoAiLease(FrozenAuth):

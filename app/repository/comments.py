@@ -7,6 +7,7 @@ from app.comment_models import CommentRequest, RequirementComment
 from app.database import DatabasePool
 from app.models import DemoRole
 from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.demo_usage import charge_demo_write
 from app.repository.workspaces import scoped_connection
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
@@ -59,7 +60,7 @@ class CommentRepository:
         request: CommentRequest,
         role: DemoRole,
     ) -> RequirementComment:
-        async with scoped_connection(self.pool, self.access) as conn:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.operation_id)
             previous = await (
                 await conn.execute(
@@ -91,6 +92,7 @@ class CommentRepository:
             )
             if requirement is None:
                 raise RecordNotFound("Requirement not found for this provider.")
+            await charge_demo_write(conn, self.access, "comments")
             row = await (
                 await conn.execute(
                     """INSERT INTO requirement_comments

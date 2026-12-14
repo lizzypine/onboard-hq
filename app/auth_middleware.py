@@ -1,6 +1,6 @@
 """Streaming-preserving cookie, origin and captured-session HTTP gate."""
 
-from starlette.requests import HTTPConnection
+from starlette.requests import ClientDisconnect, HTTPConnection
 from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -8,6 +8,7 @@ from app.auth_config import AuthSettings, load_auth_settings
 from app.auth_errors import AUTH_ERRORS, auth_error
 from app.auth_models import SessionAccess
 from app.database import DatabaseUnavailable
+from app.demo_http import DemoBodyTooLarge, demo_http_error, prepare_demo_receive
 from app.repository.auth_sessions import SessionRepository
 from app.rules.auth import AuthenticationRequired, AuthForbidden, SessionChanged
 
@@ -69,10 +70,16 @@ class SessionAuthMiddleware:
             return
         try:
             response = await self._gate(scope)
+            if response is None:
+                receive = await prepare_demo_receive(scope, receive)
         except AUTH_ERRORS as error:
             response = auth_error(error)
         except DatabaseUnavailable:
             response = JSONResponse({"detail": "Authentication is unavailable."}, status_code=503)
+        except DemoBodyTooLarge as error:
+            response = demo_http_error(error)
+        except ClientDisconnect:
+            return
 
         async def private_send(message: Message) -> None:
             if message["type"] == "http.response.start" and scope["path"] not in LOGIN_ASSETS:

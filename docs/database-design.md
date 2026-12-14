@@ -1016,8 +1016,13 @@ expiring challenge digest storage. New login transactions cap retained demo
 workspaces at 50 and initialize sample provider usage. Generation checks apply to
 session resolution and scoped transactions; legacy demos are backfilled at
 generation zero and cannot authenticate through the new code. Permanent sessions
-and data are preserved. Runtime AI/storage charging, Turnstile verification,
-scheduled draining and the private operator CLI remain later implementation tasks.
+and data are preserved. Storage counter charges are atomic with provider/update/
+comment/edit/choice creation, after receipt matching and input/scope/version
+validation. Archived providers retain their capacity, and inline review/edit
+comments remain in their existing records. Demo text/checklist bounds and a
+64 KiB received-JSON-body limit are implemented without changing permanent
+contracts. Runtime AI admission, Turnstile verification, scheduled draining and
+the private operator CLI remain later implementation tasks.
 The snapshot is not evidence of a live Neon migration.
 
 The target adds cascading per-demo-workspace aggregate usage counters and expiring
