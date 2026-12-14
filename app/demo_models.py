@@ -53,6 +53,10 @@ class DemoInputInvalid(ValueError):
     """A new demo mutation exceeds the bounded input contract."""
 
 
+class DemoChallengeInvalid(ValueError):
+    """Verification failed; no admission is permitted."""
+
+
 class DemoAiLease(FrozenAuth):
     workspace_id: int = Field(gt=0)
     slot_id: int = Field(ge=1, le=4)

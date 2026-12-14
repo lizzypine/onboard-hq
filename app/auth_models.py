@@ -29,7 +29,8 @@ class SessionAccess(FrozenAuth):
         if (self.kind == "permanent") != owner:
             raise ValueError("Session ownership is invalid.")
         if self.kind == "demo" and (
-            self.owner_account_id is not None or self.credential_version is not None
+            self.owner_account_id is not None
+            or self.credential_version is not None
             or self.demo_generation is None
         ):
             raise ValueError("Session ownership is invalid.")
@@ -49,6 +50,7 @@ WorkspaceAccess = Annotated[SessionAccess | OperatorAccess, Field(discriminator=
 class LoginRequest(FrozenAuth):
     username: str
     password: SecretStr
+    turnstile_token: SecretStr | None = Field(default=None, max_length=2048)
 
 
 class StoredOwner(FrozenAuth):

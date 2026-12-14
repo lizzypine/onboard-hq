@@ -26,6 +26,7 @@ class AppServer:
         as_of: date = date(2026, 11, 11),
         source_root: Path = ROOT,
         demo_password: str | None = None,
+        challenge: bool = False,
     ):
         require_disposable_database(database_url, None)
         with socket.socket() as probe:
@@ -40,6 +41,7 @@ class AppServer:
         self.process = None
         self.log_handle = None
         self.demo_password = demo_password
+        self.challenge = challenge
 
     def start(self):
         require_disposable_database(self.database_url, None)
@@ -68,6 +70,11 @@ class AppServer:
                 "APP_ORIGIN": self.url,
                 "DEMO_AUTH_DISABLED": "false" if self.demo_password else "true",
                 "DEMO_PASSWORD": self.demo_password or "",
+                "TURNSTILE_DISABLED": "false" if self.challenge else "true",
+                "TURNSTILE_SITE_KEY": "synthetic-site-key" if self.challenge else "",
+                "TURNSTILE_SECRET_KEY": "synthetic-verification-secret" if self.challenge else "",
+                "TURNSTILE_EXPECTED_HOSTNAME": "127.0.0.1" if self.challenge else "",
+                "TEST_CHALLENGE": "1" if self.challenge else "0",
             },
             stdout=self.log_handle,
             stderr=subprocess.STDOUT,

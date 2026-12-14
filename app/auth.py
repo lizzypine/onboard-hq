@@ -5,11 +5,13 @@ import secrets
 from app.auth_config import AuthConfigurationError, AuthSettings
 from app.auth_models import IssuedSession, LoginRequest, VerifiedLogin
 from app.database import DatabasePool
+from app.demo_config import load_demo_settings
 from app.passwords import verify_owner_password
 from app.repository.auth_accounts import OwnerAccountRepository
 from app.repository.auth_sessions import SessionRepository
 from app.repository.auth_throttle import reserve_login_attempt
 from app.rules.auth import AuthenticationRequired, normalize_owner_username
+from app.turnstile import verify_turnstile
 
 
 async def authenticate_login(
@@ -20,10 +22,14 @@ async def authenticate_login(
     settings: AuthSettings,
 ) -> IssuedSession:
     await reserve_login_attempt(pool, exact_demo=request.username == "demo")
+    challenge = None
     if request.username == "demo":
         configured = settings.demo_password.get_secret_value()
         if not configured.strip():
             raise AuthConfigurationError("Demo login is unavailable.")
+        challenge = await verify_turnstile(
+            request.turnstile_token, load_demo_settings()
+        )
         name_matches = secrets.compare_digest(request.username.encode(), b"demo")
         password_matches = secrets.compare_digest(
             request.password.get_secret_value().encode(), configured.encode()
@@ -40,7 +46,7 @@ async def authenticate_login(
             prior = await sessions.resolve(prior_cookie)
         except AuthenticationRequired:
             pass
-    return await sessions.replace(candidate, prior, expected_prior)
+    return await sessions.replace(candidate, prior, expected_prior, challenge=challenge)
 
 
 async def _owner_login(pool: DatabasePool, request: LoginRequest) -> VerifiedLogin:

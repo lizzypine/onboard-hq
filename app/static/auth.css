@@ -26,6 +26,10 @@
 .signin-submit:disabled { opacity: .6; cursor: default; }
 #login-context,#login-status { color: #5b6f65; font-size: 13px; line-height: 1.6; }
 #login-status { min-height: 1.6em; }
+#demo-challenge { margin-top: 1.25rem; font-size: 14px; color: #354f43; }
+#demo-challenge[hidden] { display: none; }
+#challenge-status { min-height: 1.4em; font-size: 13px; line-height: 1.5; }
+#challenge-retry { min-height: 40px; padding: .5rem .75rem; border: 1px solid #74897d; border-radius: 6px; background: white; color: var(--green); font: inherit; cursor: pointer; }
 @media (max-width: 1000px) {
   .login-story { padding: 40px 8% 320px; min-height: 730px; }
   .login-story h1 { font-size: 60px; margin-top: 53px; }

@@ -1028,8 +1028,12 @@ receipts do not reserve again. Temporary questions preflight scope before admiss
 and create no question-owned writes. Work has a 90-second deadline and 120-second
 lease expiry; release checks the exact slot generation. A deleted workspace leaves
 its slot occupied until exact release or expiry so cancellation cannot immediately
-overlap replacement work. Turnstile verification, scheduled draining and the private
-operator CLI remain later implementation tasks.
+overlap replacement work. Demo login verifies Turnstile before password comparison
+and commits a SHA-256 replay claim with workspace creation under the capacity gate.
+Claims expire after five minutes and are capped at 180; failed initialization rolls
+them back. Only digests and expiry are stored. Owner login does not depend on the
+challenge service. Scheduled draining and the private operator CLI remain later
+implementation tasks.
 The snapshot is not evidence of a live Neon migration.
 
 The target adds cascading per-demo-workspace aggregate usage counters and expiring

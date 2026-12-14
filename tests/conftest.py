@@ -38,6 +38,7 @@ def local_demo_configuration(monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DEMO_AUTH_DISABLED", "true")
     monkeypatch.setenv("DEMO_PASSWORD", "synthetic-api-docs-password")
+    monkeypatch.setenv("TURNSTILE_DISABLED", "true")
 
 
 @pytest.fixture(scope="session", autouse=True)

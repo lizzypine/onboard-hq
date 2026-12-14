@@ -12,7 +12,9 @@ from app.demo_models import (
     DEMO_LIMITS,
     DemoAiLease,
     DemoCapacityUnavailable,
+    DemoChallengeInvalid,
     DemoLimitExceeded,
+    VerifiedChallenge,
     is_demo,
 )
 from app.repository import connection
@@ -31,6 +33,29 @@ async def admit_demo_workspace(conn: Conn, prior: SessionAccess | None) -> int:
     if count is None or int(count["count"]) - credit >= DEMO_LIMITS.max_workspaces:
         raise DemoCapacityUnavailable()
     return generation
+
+
+async def claim_demo_challenge(conn: Conn, challenge: VerifiedChallenge | None) -> None:
+    if challenge is None:
+        return
+    # The caller already owns the login capacity gate. Commit the digest and
+    # workspace together, after remote verification and credential comparison.
+    await conn.execute(
+        "DELETE FROM demo_challenge_claims WHERE expires_at<=clock_timestamp()"
+    )
+    count = await (
+        await conn.execute("SELECT count(*) AS count FROM demo_challenge_claims")
+    ).fetchone()
+    if count is None or count["count"] >= 180:
+        raise DemoCapacityUnavailable()
+    claimed = await (
+        await conn.execute(
+            "INSERT INTO demo_challenge_claims(token_digest,expires_at) VALUES (%s,clock_timestamp()+interval '5 minutes') ON CONFLICT DO NOTHING RETURNING token_digest",
+            (challenge.token_digest,),
+        )
+    ).fetchone()
+    if claimed is None:
+        raise DemoChallengeInvalid("Complete demo verification and try again.")
 
 
 async def reserve_demo_ai(conn: Conn, access: WorkspaceAccess) -> DemoAiLease | None:
