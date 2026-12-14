@@ -31,7 +31,8 @@ they never contact Cloudflare. No production key belongs in test configuration.
 ## Cutover
 
 1. Review the implementation PR, image digest, migration, current Cloud Run traffic
-   and tags, service accounts, database secret reference/version, and network setup.
+   and tags, service accounts, database secret reference/version, network setup,
+   and platform request-log retention/exclusions against the no-visitor-content/IP policy.
    Resolve actual project identifiers during the authorized rollout; the hostname
    alone is not the project ID. Take and verify a private backup using the existing
    migration procedure. Never print secrets or dump the live schema into the repo.
@@ -119,6 +120,12 @@ execution success. Alert on failed executions or no successful cleanup for two
 schedule intervals, and investigate sustained backlog/capacity. Scheduler's HTTP
 success alone does not establish that a job execution succeeded. Never log questions,
 updates, comments, usernames, passwords, raw tokens, visitor IPs or remote responses.
+
+The production container disables Uvicorn access logs so application stdout does
+not repeat client addresses or raw request paths/queries. Startup and allowlisted
+application events remain available, including demo-capacity denials. This command
+does not configure Cloud Run platform request logs; verify their retention and
+exclusions separately during the authorized rollout before enabling public demos.
 
 Retained demos are capped at 50 even if scheduling fails. Demo AI is limited per
 workspace and globally; it does not establish a unique human or a dollar ceiling.

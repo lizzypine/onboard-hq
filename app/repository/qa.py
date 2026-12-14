@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 
 from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
+from app.demo_models import is_demo
 from app.knowledge_models import CorpusSnapshot
 from app.qa_answers import build_answer
 from app.qa_context import QuestionCapture
@@ -67,6 +68,11 @@ class QARepository:
                 (provider.checklist_template_id,),
             )
             await _provider_context(conn, request, template["provider_type_id"])
+
+    async def validate_demo_access(self) -> None:
+        """Recheck admission authority before each new billable demo stage."""
+        if is_demo(self.access):
+            await self.validate_access()
 
     async def capture(self, request: AskRequest, as_of: date) -> QuestionCapture:
         async with scoped_connection(

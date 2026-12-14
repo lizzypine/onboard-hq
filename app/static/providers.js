@@ -99,7 +99,7 @@ export function setupProviderCreation({api, roleSelect, setBusy, onCreated}) {
         pending = null;
         message = demoLimitMessage(error);
         wizard.resumeDraft(message);
-      } else if (!attempt.savedId && (error.code === "template_changed" || [404, 422].includes(error.status))) {
+      } else if (!attempt.savedId && !demoLimitMessage(error) && (error.code === "template_changed" || [404, 422].includes(error.status))) {
         try { clearCreationAttempt(); } catch { /* The server confirmed this request did not create a provider. */ }
         pending = null;
         await loadCatalog(true, error.message);

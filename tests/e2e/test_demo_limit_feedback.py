@@ -12,11 +12,17 @@ ALLOWANCE = "This demo session has used its 20 AI requests. You can still view a
 STORAGE = "This demo session has reached its saved-record limit. Existing saved work is still available."
 
 
-def deny(route, *, code="demo_storage_limit", message=STORAGE):
-    route.fulfill(status=429, json={"code": code, "detail": message})
+def deny(route, *, code="demo_storage_limit", message=STORAGE, status=429):
+    route.fulfill(status=status, json={"code": code, "detail": message})
 
 
-def test_definite_provider_denial_restores_complete_editable_wizard(page, app_server):
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
+def test_definite_provider_denial_restores_complete_editable_wizard(
+    page, app_server, status, code
+):
     dialog = requirements_step(page, app_server)
     edit_addition(dialog, name="Synthetic Orientation", date="2026-12-10").get_by_role(
         "button", name="Save requirement", exact=True
@@ -25,7 +31,9 @@ def test_definite_provider_denial_restores_complete_editable_wizard(page, app_se
     page.route(
         "**/providers",
         lambda route: (
-            deny(route) if route.request.method == "POST" else route.continue_()
+            deny(route, status=status, code=code)
+            if route.request.method == "POST"
+            else route.continue_()
         ),
     )
     dialog.locator("#save-provider").click()
@@ -67,7 +75,13 @@ def test_exhausted_question_keeps_current_view_input(page, app_server):
 
 
 @pytest.mark.parametrize("kind", ["edit", "comment", "choice"])
-def test_definite_save_denial_retains_editable_values(page, app_server, kind):
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
+def test_definite_save_denial_retains_editable_values(
+    page, app_server, kind, status, code
+):
     if kind == "comment":
         load(page, app_server)
         dialog, group = open_composer(page)
@@ -97,7 +111,7 @@ def test_definite_save_denial_retains_editable_values(page, app_server, kind):
             pattern = "**/status-choices"
             save = dialog.get_by_role("button", name="Save choice", exact=True)
             key = "onboard-hq:pending-status-choice:v1"
-    page.route(pattern, deny)
+    page.route(pattern, lambda route: deny(route, status=status, code=code))
     save.click()
     expect(dialog).to_contain_text(STORAGE)
     expect(field).to_be_enabled()
@@ -114,8 +128,12 @@ def test_definite_save_denial_retains_editable_values(page, app_server, kind):
         )
 
 
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
 def test_uncertain_provider_save_stays_frozen_after_later_limit_response(
-    page, app_server
+    page, app_server, status, code
 ):
     dialog = requirements_step(page, app_server)
     dialog.locator("#save-provider").click()
@@ -142,7 +160,9 @@ def test_uncertain_provider_save_stays_frozen_after_later_limit_response(
     page.route(
         "**/providers",
         lambda route: (
-            deny(route) if route.request.method == "POST" else route.continue_()
+            deny(route, status=status, code=code)
+            if route.request.method == "POST"
+            else route.continue_()
         ),
     )
     dialog.get_by_role("button", name="Retry save", exact=True).click()
@@ -158,8 +178,12 @@ def test_uncertain_provider_save_stays_frozen_after_later_limit_response(
     assert len(page.request.get(app_server.url + "/providers").json()) == 2
 
 
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
 def test_uncertain_edit_stays_frozen_after_later_limit_response(
-    page, app_server, seeded_provider
+    page, app_server, seeded_provider, status, code
 ):
     group = open_editor(page, app_server)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
@@ -179,7 +203,7 @@ def test_uncertain_edit_stays_frozen_after_later_limit_response(
     )
     assert before is not None
     page.unroute(pattern)
-    page.route(pattern, deny)
+    page.route(pattern, lambda route: deny(route, status=status, code=code))
     page.locator("#retry-history-edit").click()
     expect(page.locator("#history-edit-status")).to_contain_text(STORAGE)
     expect(page.locator("#retry-history-edit")).to_be_enabled()
@@ -193,8 +217,12 @@ def test_uncertain_edit_stays_frozen_after_later_limit_response(
     assert len(read_edits(page, app_server, seeded_provider.id)) == 1
 
 
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
 def test_uncertain_comment_survives_limit_on_read_only_reconciliation(
-    page, app_server, seeded_provider
+    page, app_server, seeded_provider, status, code
 ):
     load(page, app_server)
     dialog, group = open_composer(page)
@@ -214,7 +242,9 @@ def test_uncertain_comment_survives_limit_on_read_only_reconciliation(
     before = page.evaluate("sessionStorage.getItem('onboard-hq:pending-comment:v1')")
     assert before is not None
     page.unroute("**/requirements/*/comments")
-    page.route("**/providers/*/comments/*", deny)
+    page.route(
+        "**/providers/*/comments/*", lambda route: deny(route, status=status, code=code)
+    )
     dialog.locator("#retry-history-comment").click()
     expect(dialog.locator("#history-comment-status")).to_contain_text(STORAGE)
     expect(dialog.locator("#retry-history-comment")).to_be_enabled()
@@ -228,7 +258,13 @@ def test_uncertain_comment_survives_limit_on_read_only_reconciliation(
     assert len(comments(page, app_server, seeded_provider.id)) == 1
 
 
-def test_uncertain_choice_survives_limit_on_read_only_reconciliation(page, app_server):
+@pytest.mark.parametrize(
+    "status,code",
+    [(429, "demo_storage_limit"), (413, "demo_body_limit"), (422, "demo_input_limit")],
+)
+def test_uncertain_choice_survives_limit_on_read_only_reconciliation(
+    page, app_server, status, code
+):
     group = open_editor(page, app_server)
     group.get_by_role("combobox", name="Checklist status", exact=True).select_option(
         label="Make a new choice…"
@@ -248,7 +284,9 @@ def test_uncertain_choice_survives_limit_on_read_only_reconciliation(page, app_s
     )
     assert before is not None
     page.unroute("**/status-choices")
-    page.route("**/status-choices/*", deny)
+    page.route(
+        "**/status-choices/*", lambda route: deny(route, status=status, code=code)
+    )
     dialog.get_by_role("button", name="Retry saved status choice", exact=True).click()
     expect(dialog.get_by_role("status")).to_contain_text(STORAGE)
     expect(

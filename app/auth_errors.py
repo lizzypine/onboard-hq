@@ -1,5 +1,7 @@
 """Allowlisted credential-free authentication HTTP error responses."""
 
+import logging
+
 from fastapi import Request
 from starlette.responses import JSONResponse
 
@@ -13,11 +15,14 @@ from app.rules.auth import (
     SessionChanged,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def auth_error(error: Exception) -> JSONResponse:
     label: str
     if isinstance(error, DemoCapacityUnavailable):
         code, label, message = 503, error.code, str(error)
+        logger.info("Demo request denied code=%s", label)
     elif isinstance(error, DemoChallengeInvalid):
         code, label, message = (
             400,

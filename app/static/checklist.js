@@ -200,7 +200,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
         pending = null;
         remember();
         setMessage(demoLimitMessage(error), attempt.requirementId, attempt.providerId);
-      } else if (!error.status || error.status >= 500 || error.status === 429) {
+      } else if (!error.status || error.status >= 500 || error.status === 429 || demoLimitMessage(error)) {
         uncertain = true;
         setMessage(demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
           : "The checklist save could not be confirmed. Retry checklist save to recover the same attempt.", attempt.requirementId, attempt.providerId);

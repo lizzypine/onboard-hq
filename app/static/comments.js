@@ -142,7 +142,7 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
         pending = null;
         rememberComment(storage, null);
         message = demoLimitMessage(error);
-      } else if (!error.status || error.status >= 500 || error.status === 429) {
+      } else if (!error.status || error.status >= 500 || error.status === 429 || demoLimitMessage(error)) {
         uncertain = true;
         message = demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
           : "The comment could not be confirmed. Retry the saved comment to recover the same attempt.";

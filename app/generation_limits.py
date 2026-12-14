@@ -1,7 +1,10 @@
 """Request-local generation ceilings without mutating shared model settings."""
 
+from collections.abc import Sequence
 from contextvars import ContextVar
 
+from pydantic_ai.exceptions import UnexpectedModelBehavior
+from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.demo_models import DEMO_LIMITS
@@ -9,6 +12,14 @@ from app.demo_models import DEMO_LIMITS
 demo_generation_active: ContextVar[bool] = ContextVar(
     "demo_generation_active", default=False
 )
+
+
+def require_complete_demo_generation(messages: Sequence[ModelMessage]) -> None:
+    if demo_generation_active.get() and any(
+        isinstance(message, ModelResponse) and message.finish_reason == "length"
+        for message in messages
+    ):
+        raise UnexpectedModelBehavior("Demo generation reached its output limit.")
 
 
 def apply_demo_generation_limits(

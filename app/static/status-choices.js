@@ -154,7 +154,7 @@ export function setupStatusChoices({api, getProvider, getRole, onChoicesChanged}
       if (attempt.confirmed) message = "Status choice saved, but the lists could not refresh. Retry the saved status choice.";
       else if (!uncertain && isDefiniteDemoDenial(error)) {
         pending = null; rememberStatusChoice(null); message = demoLimitMessage(error);
-      } else if (!error.status || error.status >= 500 || error.status === 429) {
+      } else if (!error.status || error.status >= 500 || error.status === 429 || demoLimitMessage(error)) {
         uncertain = true;
         message = demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
           : "The status choice could not be confirmed. Retry the retained request to recover the same choice.";

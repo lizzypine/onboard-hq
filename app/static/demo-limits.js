@@ -2,7 +2,8 @@
 
 const statuses = new Map([
   ["demo_ai_allowance", 429], ["demo_ai_rate", 429], ["demo_ai_busy", 429],
-  ["demo_storage_limit", 429], ["demo_capacity", 503]
+  ["demo_storage_limit", 429], ["demo_capacity", 503],
+  ["demo_body_limit", 413], ["demo_input_limit", 422]
 ]);
 
 function knownComplete(error) {
