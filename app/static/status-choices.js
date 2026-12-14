@@ -2,6 +2,7 @@
 
 import {action, element} from "./knowledge-ui.js";
 import {readStatusChoice, rememberStatusChoice, sameStatusChoice, validChoiceLabel} from "./status-choice-recovery.js";
+import {demoLimitMessage, isDefiniteDemoDenial} from "./demo-limits.js";
 
 export function setupStatusChoices({api, getProvider, getRole, onChoicesChanged}) {
   const stylesheet = document.createElement("link");
@@ -62,6 +63,7 @@ export function setupStatusChoices({api, getProvider, getRole, onChoicesChanged}
   const dialogRetry = action(actions, "Retry saved status choice", () => send(true));
 
   let pending = readStatusChoice(), context = null, sending = false, checking = false, message = "";
+  let uncertain = Boolean(pending);
 
   function allowed(attempt) {
     const provider = getProvider();
@@ -150,7 +152,13 @@ export function setupStatusChoices({api, getProvider, getRole, onChoicesChanged}
       await complete(receipt, attempt, origin);
     } catch (error) {
       if (attempt.confirmed) message = "Status choice saved, but the lists could not refresh. Retry the saved status choice.";
-      else if (!error.status || error.status >= 500) message = "The status choice could not be confirmed. Retry the retained request to recover the same choice.";
+      else if (!uncertain && isDefiniteDemoDenial(error)) {
+        pending = null; rememberStatusChoice(null); message = demoLimitMessage(error);
+      } else if (!error.status || error.status >= 500 || error.status === 429) {
+        uncertain = true;
+        message = demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
+          : "The status choice could not be confirmed. Retry the retained request to recover the same choice.";
+      }
       else { pending = null; rememberStatusChoice(null); message = error.message; }
     } finally { sending = false; sync(); }
   }
@@ -174,6 +182,7 @@ export function setupStatusChoices({api, getProvider, getRole, onChoicesChanged}
     event.preventDefault();
     if (pending || sending || checking || !activeOrigin(context) || !validChoiceLabel(input.value)) return;
     const scope = scopes.global.checked ? "global" : "requirement";
+    uncertain = false;
     pending = {providerContextId: context.providerId, requirementContextId: context.requirementId,
       providerContextName: context.providerName, requirementContextName: context.requirementName,
       body: {operation_id: crypto.randomUUID(), label: input.value.trim(), scope,

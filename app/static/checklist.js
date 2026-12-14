@@ -7,6 +7,7 @@ import {createChecklistEditor} from "./checklist-editor.js?v=2";
 import {orderChecklist} from "./checklist-order.js";
 import {addMobileCellLabel} from "./checklist-labels.js?v=1";
 import {inspectLegacyAttempt, legacyAttemptKey, recoverLegacyAttempt} from "./checklist-recovery.js?v=2";
+import {demoLimitMessage, isDefiniteDemoDenial} from "./demo-limits.js";
 
 const pendingKey = "onboard-hq:pending-checklist-edit:v2";
 
@@ -57,6 +58,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
   let needsRefresh = false;
   let editorRow = null, editorFields = null, editorCell = null, editorHost = null, hostRequirementId = null;
   let pending = restoreAttempt();
+  let uncertain = Boolean(pending);
   let message = pending ? "A checklist save needs confirmation. Retry the saved attempt." : "";
   let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;
 
@@ -194,7 +196,15 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
       setMessage("Checklist changes saved. The checklist and history are up to date.", attempt.requirementId, attempt.providerId);
     } catch (error) {
       if (attempt.confirmed) setMessage("Checklist changes saved, but the view could not refresh. Use Refresh data or Retry checklist save.", attempt.requirementId, attempt.providerId);
-      else if (!error.status || error.status >= 500) setMessage("The checklist save could not be confirmed. Retry checklist save to recover the same attempt.", attempt.requirementId, attempt.providerId);
+      else if (!uncertain && isDefiniteDemoDenial(error)) {
+        pending = null;
+        remember();
+        setMessage(demoLimitMessage(error), attempt.requirementId, attempt.providerId);
+      } else if (!error.status || error.status >= 500 || error.status === 429) {
+        uncertain = true;
+        setMessage(demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
+          : "The checklist save could not be confirmed. Retry checklist save to recover the same attempt.", attempt.requirementId, attempt.providerId);
+      }
       else {
         pending = null;
         remember();
@@ -239,6 +249,7 @@ export function setupChecklist({api, roleSelect, setBusy, onSaved, onLegacyProvi
           }
           return;
         }
+        uncertain = false;
         pending = {providerId: provider.id, providerName: provider.name, requirementId: requirement.id, confirmed: false,
           body: {operation_id: crypto.randomUUID(), expected_version: requirement.version, ...draft}};
         remember();

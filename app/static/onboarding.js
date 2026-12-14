@@ -15,6 +15,7 @@ import {setupStatusChoices} from "./status-choices.js";
 import {updateStatusChoices} from "./statuses.js?v=2";
 
 import {bootstrapSession, sessionRequest} from "./session.js";
+import {demoLimitMessage} from "./demo-limits.js";
 
 const session = await bootstrapSession();
 setupDateHelp();
@@ -57,6 +58,10 @@ async function api(path, options = {}) {
     const error = new Error(message);
     error.status = response.status;
     error.code = data.code;
+    error.responseComplete = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json"
+      && typeof data.detail === "string";
+    error.requestMethod = (options.method || "GET").toUpperCase();
+    error.retryAfterSeconds = Number(response.headers.get("Retry-After"));
     error.savedUpdateId = data.detail?.update_id;
     throw error;
   }
@@ -265,7 +270,7 @@ updateForm.addEventListener("submit", async event => {
     if (!saved) {
       try { await loadState(); } catch { /* Preserve the last known view and the visible error. */ }
     }
-    status.textContent = saved ? "Update saved, but the view could not refresh. Select Refresh data to load the saved update." : error.message;
+    status.textContent = saved ? "Update saved, but the view could not refresh. Select Refresh data to load the saved update." : demoLimitMessage(error) || error.message;
   } finally { setBusy(false); }
 });
 

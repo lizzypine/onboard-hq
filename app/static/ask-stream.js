@@ -99,6 +99,11 @@ export async function askStream(body, {signal, onSection}) {
     const data = await response.json();
     const error = new Error(typeof data.detail === "string" ? data.detail : failure().message);
     error.status = response.status;
+    error.code = data.code;
+    error.responseComplete = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json"
+      && typeof data.detail === "string";
+    error.requestMethod = "POST";
+    error.retryAfterSeconds = Number(response.headers.get("Retry-After"));
     throw error;
   }
   if (response.headers.get("Content-Type")?.includes("application/x-ndjson")) {
