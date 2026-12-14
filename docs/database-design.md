@@ -1003,10 +1003,10 @@ coordinated cutover; the generated snapshot is not evidence of Neon migration.
 ## Public demo abuse protection
 
 The [public demo abuse design](superpowers/specs/2026-12-13-public-demo-abuse-design.md)
-proposes Turnstile-verified demo login, shared admission limits, bounded demo data,
+governs Turnstile-verified demo login, shared admission limits, bounded demo data,
 reliable expiry cleanup, and operator-controlled revocation on the existing Cloud
-Run deployment. The complete design remains the target; implementing it does not
-authorize migrating Neon or deploying cloud resources.
+Run deployment. Repository code implements this target; this does not establish a
+live migration or authorize migrating Neon or deploying cloud resources.
 
 The schema foundation is implemented in
 `db/migrations/20261213000100_public_demo_limits.sql` and the generated
@@ -1032,11 +1032,18 @@ overlap replacement work. Demo login verifies Turnstile before password comparis
 and commits a SHA-256 replay claim with workspace creation under the capacity gate.
 Claims expire after five minutes and are capped at 180; failed initialization rolls
 them back. Only digests and expiry are stored. Owner login does not depend on the
-challenge service. Scheduled draining and the private operator CLI remain later
-implementation tasks.
+challenge service. Private disable/enable/status commands update the shared control
+state without a public endpoint. Bounded draining attempts at most 100 demo
+workspaces under a 60-second budget, skips unavailable ordered locks and advances
+its cursor, rechecks expiry/generation after locks, and prunes expired digests.
+Expired personal-session cleanup shares the budget while preserving permanent
+data. Aggregate backlog counts reflect the last bounded read; expired and revoked
+counts may overlap. The job template and operational runbook are implemented
+artifacts; Turnstile keys, Neon migration, Cloud Run deployment, Scheduler/job setup,
+smoke checks and explicit demo enable remain separately verified operational work.
 The snapshot is not evidence of a live Neon migration.
 
-The target adds cascading per-demo-workspace aggregate usage counters and expiring
+The implemented schema adds cascading per-demo-workspace aggregate usage counters and expiring
 AI admission metadata, a singleton demo enabled/generation control captured by
 demo sessions, bounded global lease slots, and an expiring digest-only accepted
 challenge replay guard. Concrete DDL/constraint names are in the migration and

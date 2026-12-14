@@ -25,6 +25,8 @@ class DemoLimits(FrozenAuth):
     max_request_bytes: int = Field(default=65536, gt=0)
     operation_seconds: int = Field(default=90, gt=0)
     lease_seconds: int = Field(default=120, gt=0)
+    cleanup_attempts: int = Field(default=100, gt=0, le=100)
+    cleanup_seconds: float = Field(default=60, gt=0, le=60)
 
 
 DEMO_LIMITS = DemoLimits()

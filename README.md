@@ -93,6 +93,27 @@ without deleting records. To run one bounded cleanup batch explicitly:
 uv run --env-file .env python -m app.session_cleanup
 ```
 
+Public demo protection additionally requires Turnstile configuration, the reviewed
+demo-limit migration, a scheduled bounded cleanup job, and explicit demo enable.
+The migration starts disabled and revokes legacy demo sessions. Production
+configuration and Neon migration require their separate rollout authorization;
+repository code alone does not establish deployed protection. Follow
+[Public demo operations](docs/public-demo-operations.md) and the placeholder-only
+[cleanup job template](deploy/demo-cleanup-job.yaml). The private commands are:
+
+```sh
+uv run --env-file .env python -m app.demo_control status
+uv run --env-file .env python -m app.demo_control disable
+uv run --env-file .env python -m app.session_cleanup --drain
+uv run --env-file .env python -m app.demo_control enable
+```
+
+Disable invalidates all demo generations across instances; re-enable accepts fresh
+sessions only. Password rotation alone affects new logins. The drain processes at
+most 100 demo workspaces under a 60-second deadline. Permanent data and shared
+licensing sources are preserved. Personal-account use does not consume demo AI or
+storage allowances.
+
 Both accounts retain the simulated Manager/Non-manager switch. Only the personal
 account in Manager mode can administer shared licensing sources; demo users can
 read published licensing evidence. All onboarding data remains synthetic.

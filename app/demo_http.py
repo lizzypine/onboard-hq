@@ -1,5 +1,7 @@
 """Bound demo request transport and translate allowlisted limit outcomes."""
 
+import logging
+
 from fastapi import Request
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
@@ -12,6 +14,8 @@ from app.demo_models import (
     DemoInputInvalid,
     DemoLimitExceeded,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class DemoBodyTooLarge(ValueError):
@@ -78,6 +82,7 @@ def demo_http_error(
         )
     else:
         status, code, message = 422, "demo_input_limit", str(error)
+    logger.info("Demo request denied code=%s", code)
     return JSONResponse(
         {"detail": message, "code": code}, status_code=status, headers=headers
     )
