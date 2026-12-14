@@ -37,6 +37,10 @@ def render_login_page(site_key: str | None) -> str:
         '<p id="challenge-status" role="status" aria-live="polite"></p>'
         '<button id="challenge-retry" type="button" hidden>Retry verification</button></section>'
     )
-    return LOGIN_PAGE.replace(
-        '<button id="login-submit"', challenge + '<button id="login-submit"'
-    ).replace("/static/login.js?v=2", "/static/login.js?v=3")
+    return (
+        LOGIN_PAGE.replace(
+            '<button id="login-submit"', challenge + '<button id="login-submit"'
+        )
+        .replace("/static/login.js?v=2", "/static/login.js?v=3")
+        .replace("/static/auth.css?v=2", "/static/auth.css?v=3")
+    )
