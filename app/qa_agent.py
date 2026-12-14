@@ -8,6 +8,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.generation import configured_chat_model
+from app.generation_limits import apply_demo_generation_limits
 from app.qa_selection_models import LicensingAnswerSelection
 
 INSTRUCTIONS = """Answer licensing documentation questions for the selected provider type,
@@ -49,7 +50,7 @@ def build_qa_agent(model: Model | None = None) -> QAAgent:
         model,
         output_type=LicensingAnswerSelection,
         instructions=INSTRUCTIONS,
-        model_settings=settings,
+        model_settings=apply_demo_generation_limits(settings),
         retries=0,
     )
 

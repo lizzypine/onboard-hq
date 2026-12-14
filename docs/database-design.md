@@ -1021,8 +1021,15 @@ comment/edit/choice creation, after receipt matching and input/scope/version
 validation. Archived providers retain their capacity, and inline review/edit
 comments remain in their existing records. Demo text/checklist bounds and a
 64 KiB received-JSON-body limit are implemented without changing permanent
-contracts. Runtime AI admission, Turnstile verification, scheduled draining and
-the private operator CLI remain later implementation tasks.
+contracts. AI admission atomically combines the 20-submission lifetime allowance,
+five-per-minute rate and one-per-workspace/four-global expiring leases. New saved
+update claims commit their snapshot/storage charge/admission together; matching
+receipts do not reserve again. Temporary questions preflight scope before admission
+and create no question-owned writes. Work has a 90-second deadline and 120-second
+lease expiry; release checks the exact slot generation. A deleted workspace leaves
+its slot occupied until exact release or expiry so cancellation cannot immediately
+overlap replacement work. Turnstile verification, scheduled draining and the private
+operator CLI remain later implementation tasks.
 The snapshot is not evidence of a live Neon migration.
 
 The target adds cascading per-demo-workspace aggregate usage counters and expiring

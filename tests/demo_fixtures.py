@@ -9,6 +9,7 @@ from pydantic_ai.models.test import TestModel
 from app.agent import build_agent
 from app.main import get_agent_factory
 from tests.auth_fixtures import authenticated_client
+from tests.database import configured_test_url
 
 
 def demo_control_exists(conn):
@@ -143,6 +144,15 @@ def resource_attempt(client, provider, resource, index):
 def fill_resource(client, provider, resource, limit):
     first = None
     for index in range(limit - int(resource == "providers")):
+        if resource == "updates" and index and index % 5 == 0:
+            # Model elapsed minutes in this storage-capacity scenario; keep the
+            # lifetime allowance and every retained record/counter intact.
+            workspace = client.get("/auth/session").json()["workspace_id"]
+            with psycopg.connect(configured_test_url()) as conn:
+                conn.execute(
+                    "UPDATE demo_usage SET ai_minute_start=clock_timestamp()-interval '2 minutes' WHERE workspace_id=%s",
+                    (workspace,),
+                )
         path, body, status = resource_attempt(client, provider, resource, index)
         response = client.post(path, json=body)
         assert response.status_code == status, response.text

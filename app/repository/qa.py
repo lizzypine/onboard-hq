@@ -56,6 +56,18 @@ class QARepository:
         async with scoped_connection(self.pool, self.access):
             pass
 
+    async def preflight(self, request: AskRequest) -> None:
+        async with scoped_connection(self.pool, self.access) as conn:
+            provider = await fetch_provider(
+                conn, request.provider_id, workspace_id=self.access.workspace_id
+            )
+            template = await row(
+                conn,
+                "SELECT provider_type_id FROM checklist_templates WHERE id=%s",
+                (provider.checklist_template_id,),
+            )
+            await _provider_context(conn, request, template["provider_type_id"])
+
     async def capture(self, request: AskRequest, as_of: date) -> QuestionCapture:
         async with scoped_connection(
             self.pool, self.access, repeatable_read=True
