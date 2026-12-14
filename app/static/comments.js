@@ -3,6 +3,7 @@
 import {recoveryStorage} from "./session-storage.js";
 
 import {restoreComment, rememberComment, sameComment} from "./comment-recovery.js";
+import {demoLimitMessage, isDefiniteDemoDenial} from "./demo-limits.js";
 
 function text(parent, tag, value) {
   const node = document.createElement(tag);
@@ -16,6 +17,7 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
   let storage = null;
   try { storage = recoveryStorage(); } catch { /* Saving still works using the in-memory identity. */ }
   let pending = restoreComment(storage), draft = null, busy = false;
+  let uncertain = Boolean(pending);
   let message = pending ? "A comment save needs confirmation. Retry the saved comment." : "";
   let messageContext = pending ? {providerId: pending.providerId, requirementId: pending.requirementId} : null;
   let selectedId = null, host = null;
@@ -60,6 +62,7 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
 
   function clear() {
     pending = null;
+    uncertain = false;
     draft = null;
     input.value = "";
     rememberComment(storage, null);
@@ -135,7 +138,15 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
       return true;
     } catch (error) {
       if (attempt.confirmed) message = "Comment saved, but the view could not refresh. Refresh data or retry the saved comment.";
-      else if (!error.status || error.status >= 500) message = "The comment could not be confirmed. Retry the saved comment to recover the same attempt.";
+      else if (!uncertain && isDefiniteDemoDenial(error)) {
+        pending = null;
+        rememberComment(storage, null);
+        message = demoLimitMessage(error);
+      } else if (!error.status || error.status >= 500 || error.status === 429 || demoLimitMessage(error)) {
+        uncertain = true;
+        message = demoLimitMessage(error) ? demoLimitMessage(error) + " The earlier save still needs confirmation."
+          : "The comment could not be confirmed. Retry the saved comment to recover the same attempt.";
+      }
       else {
         pending = null;
         rememberComment(storage, null);
@@ -160,6 +171,7 @@ export function setupComments({api, getProvider, getRole, setBusy, onSaved, canC
     }
     pending = {providerId: provider.id, providerName: provider.name, requirementId,
       requirementName: requirement.name, role: getRole(), origin, body: {operation_id: crypto.randomUUID(), comment: value}};
+    uncertain = false;
     messageContext = {providerId: provider.id, requirementId};
     rememberComment(storage, pending);
     return send();

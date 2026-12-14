@@ -6,6 +6,10 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.generation import AgentConfigurationError, configured_chat_model
+from app.generation_limits import (
+    apply_demo_generation_limits,
+    require_complete_demo_generation,
+)
 from app.models import (
     AnalyzeUpdateRequest,
     AnalyzeUpdateResponse,
@@ -77,7 +81,7 @@ def build_agent(model: Model | None = None) -> Agent[None, ExtractionResult]:
         model,
         output_type=ExtractionResult,
         instructions=INSTRUCTIONS,
-        model_settings=settings,
+        model_settings=apply_demo_generation_limits(settings),
     )
 
 
@@ -86,4 +90,5 @@ async def extract_update(
 ) -> ExtractionResult:
     """Pass only provider context and the original update to the model."""
     result = await agent.run(request.model_dump_json())
+    require_complete_demo_generation(result.all_messages())
     return result.output

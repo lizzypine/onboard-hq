@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.assistant import ask_unified
@@ -14,6 +14,9 @@ from app.assistant_agent import (
 )
 from app.auth_stream import SessionStreamingResponse
 from app.database import DatabasePool
+from app.demo_ai import demo_ai_scope, release_admission
+from app.demo_ai_stream import DemoAiStreamingResponse
+from app.demo_models import is_demo
 from app.dependencies import Access, get_pool
 from app.embeddings import EmbeddingClient, get_embedding_client
 from app.monitoring import get_monitoring_date
@@ -22,7 +25,9 @@ from app.qa_agent import QAAgentFactory, get_qa_agent_factory
 from app.qa_delivery import AnswerSink
 from app.qa_models import AskRequest, QuestionAnswer
 from app.qa_stream import stream_answer
+from app.repository.demo_admission import reserve_demo_ai
 from app.repository.qa import QARepository
+from app.repository.workspaces import scoped_connection
 
 router = APIRouter()
 
@@ -46,6 +51,11 @@ async def ask(
     accept: Annotated[str, Header()] = "application/json",
 ) -> QuestionAnswer | StreamingResponse:
     repo = QARepository(pool, access)
+    lease = None
+    if is_demo(access):
+        await repo.preflight(request)
+        async with scoped_connection(pool, access, demo_write=True) as conn:
+            lease = await reserve_demo_ai(conn, access)
 
     async def answer(publish: AnswerSink | None = None) -> QuestionAnswer:
         if request.mode == "unified":
@@ -69,6 +79,18 @@ async def ask(
         )
 
     if "application/x-ndjson" in [value.strip() for value in accept.split(",")]:
-        response = stream_answer(answer, request)
-        return SessionStreamingResponse(response, repo.validate_access) if access.mode == "session" else response
-    return await answer()
+        try:
+            response = stream_answer(answer, request)
+            if access.mode == "session":
+                response = SessionStreamingResponse(response, repo.validate_access)
+            return DemoAiStreamingResponse(response, pool, lease) if lease else response
+        except BaseException:
+            await release_admission(pool, lease)
+            raise
+    try:
+        async with demo_ai_scope(pool, lease):
+            return await answer()
+    except TimeoutError:
+        raise HTTPException(
+            503, "Ask AI timed out. Please submit a new question to try again."
+        ) from None

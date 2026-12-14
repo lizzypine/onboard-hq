@@ -121,7 +121,7 @@ def build_answer(
         failure_message=None
         if draft
         else (
-            "Ask AI is temporarily unavailable."
+            "Ask AI is temporarily unavailable. Please try again in a minute."
             if capture.request.mode == "unified"
             else "Licensing guidance is temporarily unavailable."
         ),

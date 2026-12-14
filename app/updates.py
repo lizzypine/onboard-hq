@@ -14,6 +14,7 @@ from app.agent import (
     extract_update,
 )
 from app.rules import filter_suggestions, resolve_date, validate_update_suggestions
+from app.rules.demo_limits import require_demo_analysis, require_demo_extraction
 
 
 def _with_date(
@@ -50,6 +51,7 @@ async def process_update(
 ) -> AnalyzeUpdateResponse:
     """Return inspectable suggestions without mutating provider context."""
     extracted = await extract_update(request, agent)
+    require_demo_extraction(extracted)
     warnings = list(extracted.ambiguities)
     suggestions: list[SuggestedChange] = []
     for raw in extracted.suggestions:
@@ -69,12 +71,14 @@ async def process_update(
         )
         suggestions.append(change)
         warnings.extend(date_warnings)
-    try:
-        validate_update_suggestions(request.provider.requirements, suggestions)
-    except ValueError as exc:
-        return AnalyzeUpdateResponse(message=str(exc), ambiguities=warnings)
-    return AnalyzeUpdateResponse(
+    result = AnalyzeUpdateResponse(
         message="Review the proposed changes. No checklist statuses were changed.",
         suggestions=suggestions,
         ambiguities=warnings,
     )
+    require_demo_analysis(result)
+    try:
+        validate_update_suggestions(request.provider.requirements, suggestions)
+    except ValueError as exc:
+        return AnalyzeUpdateResponse(message=str(exc), ambiguities=warnings)
+    return result

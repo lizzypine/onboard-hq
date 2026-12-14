@@ -1,0 +1,32 @@
+# Resolve every placeholder against the authorized project before applying.
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: DEMO_CLEANUP_JOB
+  namespace: PROJECT_NUMBER
+  labels:
+    cloud.googleapis.com/location: REGION
+spec:
+  template:
+    spec:
+      taskCount: 1
+      parallelism: 1
+      template:
+        spec:
+          serviceAccountName: CLEANUP_RUNTIME_SA@PROJECT_ID.iam.gserviceaccount.com
+          maxRetries: 0
+          timeoutSeconds: "90"
+          containers:
+            - image: REVIEWED_IMAGE_DIGEST
+              command: ["python"]
+              args: ["-m", "app.session_cleanup", "--drain"]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: DATABASE_SECRET_NAME
+                      key: DATABASE_SECRET_VERSION
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 512Mi

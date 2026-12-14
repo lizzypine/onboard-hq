@@ -10,6 +10,7 @@ from app.database import create_pool
 from app.repository.auth_sessions import SessionRepository
 from tests.auth_fixtures import run_private_cli
 from tests.database import ROOT, disposable_database
+from tests.demo_fixtures import enable_demo
 from tests.fixtures.cutover import dump_database, restore_database
 from tests.fixtures.legacy_database import dbmate, migrate_legacy, seed_legacy_graph
 from tests.fixtures.preworkspace_database import initialize_preworkspace_history
@@ -45,8 +46,9 @@ def test_upgrade_preserves_permanent_ids_and_history():
 def test_existing_database_backup_restore_owner_and_demo_cutover(tmp_path):
     migrations = tmp_path / "preworkspace"
     migrations.mkdir()
-    for source in sorted((ROOT / "db/migrations").glob("*.sql"))[:-1]:
-        shutil.copy(source, migrations / source.name)
+    for source in sorted((ROOT / "db/migrations").glob("*.sql")):
+        if source.name < "20261212000100":
+            shutil.copy(source, migrations / source.name)
     with disposable_database() as source, disposable_database() as restored:
         assert dbmate(source, "up", migrations=migrations).returncode == 0
         initialize_preworkspace_history(source)
@@ -58,6 +60,7 @@ def test_existing_database_backup_restore_owner_and_demo_cutover(tmp_path):
         assert dbmate(restored, "up").returncode == 0
         assert stored_rows(restored, historical=original) == original
         assert "Personal account created" in run_private_cli(restored, "create-owner", "synthetic.owner", "synthetic cutover password")
+        enable_demo(restored)
         async def demo_roundtrip():
             async with create_pool(restored) as pool:
                 sessions = SessionRepository(pool)

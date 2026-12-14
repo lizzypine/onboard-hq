@@ -27,6 +27,8 @@ from app.database import (
     create_pool,
     database_url,
 )
+from app.demo_http import demo_exception_handler
+from app.demo_models import DemoInputInvalid, DemoLimitExceeded
 from app.dependencies import Access, get_pool
 from app.embeddings import EmbeddingUnavailable
 from app.knowledge_routes import router as knowledge_router
@@ -332,6 +334,8 @@ def create_app() -> FastAPI:
     application.include_router(qa_router)
     application.include_router(comment_router)
     application.include_router(status_choice_router)
+    application.add_exception_handler(DemoLimitExceeded, demo_exception_handler)
+    application.add_exception_handler(DemoInputInvalid, demo_exception_handler)
     application.add_exception_handler(StatusChoiceConflict, review_conflict)
     application.add_exception_handler(StatusChoiceForbidden, review_forbidden)
     application.add_exception_handler(CommentConflict, review_conflict)

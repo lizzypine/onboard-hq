@@ -194,6 +194,11 @@ made: preserve editable input and show the limit. A transport failure or uncerta
 response retains the frozen attempt and uses existing read-only reconciliation;
 never thaw or discard an unconfirmed attempt merely because capacity is now full.
 
+Generic unified Ask AI failures say “Ask AI is temporarily unavailable. Please
+try again in a minute.” Keep the current question available for an explicit retry
+while its view stays open. Do not name database warm-up without a confirmed cause
+or automatically replay the question.
+
 No new quota dashboard, registrations, email verification, invitations, reminders,
 or recurring bot challenges during normal checklist work. A fresh demo login needs
 a fresh challenge. Personal-account operations retain existing behavior and never

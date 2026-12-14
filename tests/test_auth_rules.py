@@ -73,6 +73,6 @@ def test_demo_manager_never_has_source_management_capability():
     from app.auth_models import SessionAccess
     from app.rules.auth import AuthForbidden, require_owner
 
-    demo = SessionAccess(session_id=1, context_id=uuid4(), workspace_id=2, kind="demo")
+    demo = SessionAccess(session_id=1, context_id=uuid4(), workspace_id=2, kind="demo", demo_generation=1)
     with pytest.raises(AuthForbidden):
         require_owner(demo)

@@ -81,6 +81,7 @@ async def _retrieval(
     require_space(
         capture.space, embeddings.model, embeddings.version, embeddings.dimensions
     )
+    await repo.validate_demo_access()
     vectors = await embeddings.embed([question])
     validate_vectors(vectors, 1, capture.space.dimensions)
     corpus = await repo.corpus(capture)
@@ -140,6 +141,7 @@ async def answer_captured(
         if not retrieved:
             raise EmbeddingUnavailable("Published guidance has no index evidence.")
         stage = "generation"
+        await repo.validate_demo_access()
         agent = agent_factory()
         if isinstance(agent.model, Model):
             generation_model = agent.model.model_name

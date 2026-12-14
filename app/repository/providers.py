@@ -6,10 +6,12 @@ from psycopg import AsyncConnection
 
 from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
+from app.demo_models import is_demo
 from app.models import ProviderSummary, Requirement, StoredProvider
 from app.provider_models import CreateProviderRequest, ProviderTypeTemplate
 from app.repository import RecordNotFound, lock_retry
 from app.repository.catalog import CATALOG_QUERY
+from app.repository.demo_usage import charge_demo_write
 from app.repository.provider_creation import (
     existing_creation,
     initialize_additions,
@@ -22,6 +24,7 @@ from app.repository.status_choices import (
     provider_with_choices,
 )
 from app.repository.workspaces import scoped_connection
+from app.rules.demo_limits import require_demo_checklist, require_demo_input
 from app.rules.providers import (
     require_additions,
     require_reviewed_template,
@@ -144,7 +147,7 @@ class ProviderRepository:
         initial_status: str,
         initial_values: dict[str, Requirement] | None,
     ) -> StoredProvider:
-        async with scoped_connection(self.pool, self.access) as conn:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.creation_request_id)
             existing = await existing_creation(
                 conn, request, workspace_id=self.access.workspace_id
@@ -165,6 +168,9 @@ class ProviderRepository:
             )
             require_reviewed_template(request, template)
             require_additions(template, request.additional_requirements)
+            require_demo_input(self.access, request)
+            if is_demo(self.access):
+                require_demo_checklist(template, request.additional_requirements)
             values = (
                 initial_values
                 if initial_values is not None
@@ -177,6 +183,7 @@ class ProviderRepository:
                 raise ValueError(
                     "Initial values must match the provider type's templates."
                 )
+            await charge_demo_write(conn, self.access, "providers")
             provider_id = await insert_provider(
                 conn, request, template, workspace_id=self.access.workspace_id
             )

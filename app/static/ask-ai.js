@@ -1,4 +1,5 @@
 "use strict";
+import {demoLimitMessage} from "./demo-limits.js";
 
 import {recoveryStorage} from "./session-storage.js";
 
@@ -76,8 +77,8 @@ export function setupAskAI({api, getProvider, getRole}) {
       if (!current(context)) return;
       waiting.stop();
       answer.replaceChildren();
-      status.textContent = error.status && error.status < 500 ? error.message
-        : "Service unavailable. This answer could not be completed. Please ask again.";
+      status.textContent = demoLimitMessage(error) || (error.status && error.status < 500 ? error.message
+        : "Service unavailable. This answer could not be completed. Please ask again.");
     } finally {
       context.sending = false;
       if (current(context)) syncControls();

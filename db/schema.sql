@@ -149,8 +149,8 @@ BEGIN
             RAISE EXCEPTION 'Workspace identity is immutable.' USING ERRCODE='23514';
         END IF;
     ELSIF TG_TABLE_NAME='auth_sessions' THEN
-        IF ROW(NEW.id,NEW.context_id,NEW.token_digest,NEW.workspace_id,NEW.workspace_kind,NEW.owner_account_id,NEW.credential_version)
-            IS DISTINCT FROM ROW(OLD.id,OLD.context_id,OLD.token_digest,OLD.workspace_id,OLD.workspace_kind,OLD.owner_account_id,OLD.credential_version) THEN
+        IF ROW(NEW.id,NEW.context_id,NEW.token_digest,NEW.workspace_id,NEW.workspace_kind,NEW.owner_account_id,NEW.credential_version,NEW.demo_generation)
+            IS DISTINCT FROM ROW(OLD.id,OLD.context_id,OLD.token_digest,OLD.workspace_id,OLD.workspace_kind,OLD.owner_account_id,OLD.credential_version,OLD.demo_generation) THEN
             RAISE EXCEPTION 'Session identity is immutable.' USING ERRCODE='23514';
         END IF;
     ELSIF ROW(NEW.id,NEW.username) IS DISTINCT FROM ROW(OLD.id,OLD.username) THEN
@@ -441,6 +441,26 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: auth_demo_control; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_demo_control (
+    singleton boolean DEFAULT true NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    generation bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT auth_demo_control_generation_check CHECK ((generation > 0)),
+    CONSTRAINT auth_demo_control_singleton_check CHECK (singleton)
+);
+
+
+--
+-- Name: TABLE auth_demo_control; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.auth_demo_control IS 'Shared demo admission switch and revocation generation; no visitor identity.';
+
+
+--
 -- Name: auth_login_windows; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -474,8 +494,10 @@ CREATE TABLE public.auth_sessions (
     credential_version integer,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
+    demo_generation bigint,
     CONSTRAINT auth_sessions_check CHECK ((expires_at > created_at)),
     CONSTRAINT auth_sessions_check1 CHECK ((((workspace_kind = 'demo'::text) AND (owner_account_id IS NULL) AND (credential_version IS NULL)) OR ((workspace_kind = 'permanent'::text) AND (owner_account_id IS NOT NULL) AND (credential_version IS NOT NULL) AND (credential_version > 0)))),
+    CONSTRAINT auth_sessions_demo_generation_check CHECK ((((workspace_kind = 'demo'::text) AND (demo_generation IS NOT NULL) AND (demo_generation >= 0)) OR ((workspace_kind = 'permanent'::text) AND (demo_generation IS NULL)))),
     CONSTRAINT auth_sessions_token_digest_check CHECK ((octet_length(token_digest) = 32))
 );
 
@@ -584,6 +606,80 @@ ALTER TABLE public.checklist_templates ALTER COLUMN id ADD GENERATED ALWAYS AS I
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: demo_ai_slots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demo_ai_slots (
+    slot_id integer NOT NULL,
+    workspace_id integer,
+    lease_generation bigint DEFAULT 0 NOT NULL,
+    leased_until timestamp with time zone,
+    CONSTRAINT demo_ai_slots_deadline_check CHECK (((workspace_id IS NULL) OR (leased_until IS NOT NULL))),
+    CONSTRAINT demo_ai_slots_generation_check CHECK ((lease_generation >= 0)),
+    CONSTRAINT demo_ai_slots_id_check CHECK (((slot_id >= 1) AND (slot_id <= 4)))
+);
+
+
+--
+-- Name: TABLE demo_ai_slots; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demo_ai_slots IS 'Four reusable expiring operational leases; no retained question records.';
+
+
+--
+-- Name: demo_challenge_claims; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demo_challenge_claims (
+    token_digest bytea NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT demo_challenge_claims_digest_check CHECK ((octet_length(token_digest) = 32))
+);
+
+
+--
+-- Name: TABLE demo_challenge_claims; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demo_challenge_claims IS 'Expiring accepted challenge digests only; never raw tokens or visitor metadata.';
+
+
+--
+-- Name: demo_usage; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demo_usage (
+    workspace_id integer NOT NULL,
+    workspace_kind text DEFAULT 'demo'::text NOT NULL,
+    providers_count integer DEFAULT 0 NOT NULL,
+    updates_count integer DEFAULT 0 NOT NULL,
+    comments_count integer DEFAULT 0 NOT NULL,
+    edits_count integer DEFAULT 0 NOT NULL,
+    choices_count integer DEFAULT 0 NOT NULL,
+    ai_submissions integer DEFAULT 0 NOT NULL,
+    ai_minute_count integer DEFAULT 0 NOT NULL,
+    ai_minute_start timestamp with time zone,
+    CONSTRAINT demo_usage_ai_minute_count_check CHECK ((ai_minute_count >= 0)),
+    CONSTRAINT demo_usage_ai_submissions_check CHECK ((ai_submissions >= 0)),
+    CONSTRAINT demo_usage_choices_check CHECK ((choices_count >= 0)),
+    CONSTRAINT demo_usage_comments_check CHECK ((comments_count >= 0)),
+    CONSTRAINT demo_usage_edits_check CHECK ((edits_count >= 0)),
+    CONSTRAINT demo_usage_kind_check CHECK ((workspace_kind = 'demo'::text)),
+    CONSTRAINT demo_usage_minute_check CHECK (((ai_minute_start IS NOT NULL) OR (ai_minute_count = 0))),
+    CONSTRAINT demo_usage_providers_check CHECK ((providers_count >= 0)),
+    CONSTRAINT demo_usage_updates_check CHECK ((updates_count >= 0))
+);
+
+
+--
+-- Name: TABLE demo_usage; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demo_usage IS 'Aggregate temporary demo consumption only; no question identifiers or content.';
 
 
 --
@@ -1753,6 +1849,14 @@ ALTER TABLE public.workspaces ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: auth_demo_control auth_demo_control_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_demo_control
+    ADD CONSTRAINT auth_demo_control_pkey PRIMARY KEY (singleton);
+
+
+--
 -- Name: auth_login_windows auth_login_windows_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1822,6 +1926,30 @@ ALTER TABLE ONLY public.checklist_templates
 
 ALTER TABLE ONLY public.checklist_templates
     ADD CONSTRAINT checklist_templates_provider_type_id_template_version_key UNIQUE (provider_type_id, template_version);
+
+
+--
+-- Name: demo_ai_slots demo_ai_slots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demo_ai_slots
+    ADD CONSTRAINT demo_ai_slots_pkey PRIMARY KEY (slot_id);
+
+
+--
+-- Name: demo_challenge_claims demo_challenge_claims_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demo_challenge_claims
+    ADD CONSTRAINT demo_challenge_claims_pkey PRIMARY KEY (token_digest);
+
+
+--
+-- Name: demo_usage demo_usage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demo_usage
+    ADD CONSTRAINT demo_usage_pkey PRIMARY KEY (workspace_id);
 
 
 --
@@ -2416,6 +2544,27 @@ CREATE INDEX checklist_edits_provider_created ON public.checklist_edits USING bt
 --
 
 CREATE INDEX checklist_edits_requirement ON public.checklist_edits USING btree (requirement_id);
+
+
+--
+-- Name: demo_ai_slots_one_per_workspace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX demo_ai_slots_one_per_workspace ON public.demo_ai_slots USING btree (workspace_id) WHERE (workspace_id IS NOT NULL);
+
+
+--
+-- Name: demo_challenge_claims_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX demo_challenge_claims_expiry ON public.demo_challenge_claims USING btree (expires_at);
+
+
+--
+-- Name: demo_usage_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX demo_usage_kind ON public.demo_usage USING btree (workspace_kind);
 
 
 --
@@ -3236,6 +3385,22 @@ ALTER TABLE ONLY public.checklist_templates
 
 
 --
+-- Name: demo_ai_slots demo_ai_slots_workspace_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demo_ai_slots
+    ADD CONSTRAINT demo_ai_slots_workspace_fk FOREIGN KEY (workspace_id) REFERENCES public.demo_usage(workspace_id) ON DELETE SET NULL;
+
+
+--
+-- Name: demo_usage demo_usage_workspace_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demo_usage
+    ADD CONSTRAINT demo_usage_workspace_fk FOREIGN KEY (workspace_id, workspace_kind) REFERENCES public.workspaces(id, kind) ON DELETE CASCADE;
+
+
+--
 -- Name: knowledge_chunks knowledge_chunks_version_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3761,4 +3926,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261129000100'),
     ('20261130000100'),
     ('20261130000200'),
-    ('20261212000100');
+    ('20261212000100'),
+    ('20261213000100');

@@ -2,6 +2,7 @@
 
 import {createProviderWizard} from "./provider-wizard.js?v=6";
 import {clearCreationAttempt, readCreationAttempt, writeCreationAttempt} from "./provider-recovery.js?v=4";
+import {demoLimitMessage, isDefiniteDemoDenial} from "./demo-limits.js";
 
 export function providerLabel(provider, providers) {
   const matches = providers.filter(p => p.name === provider.name);
@@ -17,6 +18,7 @@ export function setupProviderCreation({api, roleSelect, setBusy, onCreated}) {
   const discard = document.getElementById("discard-provider-recovery");
   let busy = false, pending = null, message = "", readError = false;
   try { pending = readCreationAttempt(); } catch { readError = true; }
+  let uncertain = Boolean(pending);
   if (pending) message = "A provider save needs confirmation. In Manager mode, use Add provider to recover the same attempt.";
   if (readError) message = "The saved provider draft could not be read. Check the provider list before discarding browser recovery data.";
 
@@ -40,6 +42,7 @@ export function setupProviderCreation({api, roleSelect, setBusy, onCreated}) {
     try {
       clearCreationAttempt();
       pending = null;
+      uncertain = false;
       message = "Provider added. Their checklist is loaded.";
     } catch {
       message = "Provider saved and loaded. Browser recovery data could not be cleared; recovering this attempt again is safe.";
@@ -71,6 +74,7 @@ export function setupProviderCreation({api, roleSelect, setBusy, onCreated}) {
         wizard.showError(message); sync(); return;
       }
       pending = attempt;
+      uncertain = false;
     }
     const attempt = pending;
     setBusy(true);
@@ -90,13 +94,21 @@ export function setupProviderCreation({api, roleSelect, setBusy, onCreated}) {
       await onCreated(provider.id, Boolean(provider.archived_at));
       if (pending === attempt) complete();
     } catch (error) {
-      if (!attempt.savedId && (error.code === "template_changed" || [404, 422].includes(error.status))) {
+      if (!attempt.savedId && !uncertain && isDefiniteDemoDenial(error)) {
+        try { clearCreationAttempt(); } catch { /* This exact new request was definitively rejected. */ }
+        pending = null;
+        message = demoLimitMessage(error);
+        wizard.resumeDraft(message);
+      } else if (!attempt.savedId && !demoLimitMessage(error) && (error.code === "template_changed" || [404, 422].includes(error.status))) {
         try { clearCreationAttempt(); } catch { /* The server confirmed this request did not create a provider. */ }
         pending = null;
         await loadCatalog(true, error.message);
       } else {
+        const limited = demoLimitMessage(error);
+        if (!error.status || error.status >= 500 || error.status === 429) uncertain = true;
         message = attempt.savedId ? "Provider saved, but the dashboard could not load. Use Refresh data or reload the saved provider."
-          : !error.status || error.status >= 500 ? "The save could not be confirmed. Retry save to recover the same provider."
+          : limited ? limited + " The earlier save still needs confirmation."
+          : !error.status || error.status >= 500 || error.status === 429 ? "The save could not be confirmed. Retry save to recover the same provider."
           : error.message;
         wizard.showRecovery(attempt, message);
       }

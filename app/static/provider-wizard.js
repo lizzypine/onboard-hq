@@ -306,6 +306,7 @@ export function createProviderWizard({dialog, onSubmit, onCancel}) {
       notice.textContent = ""; render(); if (!dialog.open) dialog.showModal(); focusStep();
     },
     close() { if (dialog.open) dialog.close(); },
+    resumeDraft(message) { recovery = null; step = 4; returning = false; render(); notice.textContent = message; focusStep(); },
     setBusy(value) { busy = value; if (draft) sync(); },
     showError(message) { notice.textContent = message; },
     showRecovery(attempt, message) {

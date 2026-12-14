@@ -38,6 +38,7 @@ def local_demo_configuration(monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("DEMO_AUTH_DISABLED", "true")
     monkeypatch.setenv("DEMO_PASSWORD", "synthetic-api-docs-password")
+    monkeypatch.setenv("TURNSTILE_DISABLED", "true")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -54,8 +55,10 @@ def db_url() -> str:
     migrate_test_database(url)
     with psycopg.connect(url) as conn:
         conn.execute(
-            "TRUNCATE auth_sessions,owner_accounts,auth_login_windows,workspaces,status_choices,requirement_comments,qa_progress_citations,qa_question_plans,qa_progress_evidence,qa_progress_requirements,qa_progress_snapshots,qa_citations,qa_claims,qa_retrieved_chunks,qa_corpus_versions,qa_run_topics,qa_runs,requirement_knowledge_links,knowledge_publications,knowledge_review_issues,knowledge_scopes,knowledge_embeddings,knowledge_chunks,knowledge_versions,checklist_edits,review_decisions,suggestions,update_ambiguities,update_requirement_snapshots,updates,requirements,providers,template_requirements,checklist_templates,requirement_definitions,provider_types"
+            "TRUNCATE demo_ai_slots,demo_usage,demo_challenge_claims,auth_demo_control,auth_sessions,owner_accounts,auth_login_windows,workspaces,status_choices,requirement_comments,qa_progress_citations,qa_question_plans,qa_progress_evidence,qa_progress_requirements,qa_progress_snapshots,qa_citations,qa_claims,qa_retrieved_chunks,qa_corpus_versions,qa_run_topics,qa_runs,requirement_knowledge_links,knowledge_publications,knowledge_review_issues,knowledge_scopes,knowledge_embeddings,knowledge_chunks,knowledge_versions,checklist_edits,review_decisions,suggestions,update_ambiguities,update_requirement_snapshots,updates,requirements,providers,template_requirements,checklist_templates,requirement_definitions,provider_types"
         )
+        conn.execute("INSERT INTO auth_demo_control(singleton,enabled) VALUES (true,true)")
+        conn.execute("INSERT INTO demo_ai_slots(slot_id) SELECT generate_series(1,4)")
         conn.execute("INSERT INTO workspaces(kind) VALUES ('permanent')")
         conn.execute(
             "UPDATE knowledge_state SET revision=0,active_space_id=(SELECT id FROM embedding_spaces WHERE model='text-embedding-3-small' AND version='1' AND dimensions=1536)"

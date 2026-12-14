@@ -1,6 +1,7 @@
 """Actual cookie login, stale-view, cross-site and retention boundaries."""
 
 import asyncio
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from pydantic import SecretStr
 
 from app.database import create_pool
 from app.main import create_app
+from tests.auth_fixtures import mocked_login_challenge
 
 ORIGIN = "https://testserver"
 DEMO_PASSWORD = "synthetic-demo-password"
@@ -24,12 +26,13 @@ def protected(db_url, seeded_provider, monkeypatch):
     monkeypatch.setenv("APP_ORIGIN", ORIGIN)
     monkeypatch.setenv("DEMO_AUTH_DISABLED", "false")
     monkeypatch.setenv("DEMO_PASSWORD", DEMO_PASSWORD)
+    mocked_login_challenge(monkeypatch)
     with TestClient(create_app(), base_url=ORIGIN, follow_redirects=False) as client:
         yield client
 
 
 def login(client, username="demo", password=DEMO_PASSWORD, context="anonymous"):
-    return client.post("/auth/login", json={"username": username, "password": password}, headers=login_headers(context))
+    return client.post("/auth/login", json={"username": username, "password": password, "turnstile_token": "synthetic-login-" + str(uuid4())}, headers=login_headers(context))
 
 
 def create_owner(url):

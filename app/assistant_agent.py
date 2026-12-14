@@ -9,6 +9,7 @@ from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.assistant_models import ProgressAnswerDraft, QuestionPlan
 from app.generation import configured_chat_model
+from app.generation_limits import apply_demo_generation_limits
 
 PLAN_INSTRUCTIONS = """Plan a read-only question for the selected fictional provider.
 Return onboarding for questions about their saved statuses, dates, outstanding work,
@@ -74,7 +75,7 @@ def build_question_planner(model: Model | None = None) -> Agent[None, QuestionPl
         model,
         output_type=QuestionPlan,
         instructions=PLAN_INSTRUCTIONS,
-        model_settings=settings,
+        model_settings=apply_demo_generation_limits(settings),
         retries=0,
     )
 
@@ -89,7 +90,7 @@ def build_progress_agent(
         model,
         output_type=ProgressAnswerDraft,
         instructions=PROGRESS_INSTRUCTIONS,
-        model_settings=settings,
+        model_settings=apply_demo_generation_limits(settings),
         retries=0,
     )
 

@@ -5,12 +5,13 @@ from collections.abc import Callable
 from pydantic import ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import (
-    ModelAPIError,
+    AgentRunError,
     ModelTimeoutError,
-    UnexpectedModelBehavior,
 )
 
 from app.agent import AgentConfigurationError, ExtractionResult
+from app.demo_ai import demo_ai_scope
+from app.demo_models import DemoOutputInvalid
 from app.models import (
     AnalyzeUpdateRequest,
     DemoRole,
@@ -44,14 +45,15 @@ async def submit_update(
         update_text=saved.update_text,
     )
     try:
-        result = await process_update(context, agent_factory())
+        async with demo_ai_scope(repository.pool, claim.lease):
+            result = await process_update(context, agent_factory())
+            return await repository.complete(saved.id, result)
     except AgentConfigurationError:
         return await repository.fail(saved.id, "configuration")
     except (TimeoutError, ModelTimeoutError):
         return await repository.fail(saved.id, "timeout")
-    except (ModelAPIError, UnexpectedModelBehavior, ValidationError):
+    except (AgentRunError, ValidationError, DemoOutputInvalid):
         return await repository.fail(saved.id, "model")
-    return await repository.complete(saved.id, result)
 
 
 async def review_suggestion(

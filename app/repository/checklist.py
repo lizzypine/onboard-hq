@@ -5,9 +5,11 @@ from app.checklist_models import ChecklistEdit, ChecklistEditRequest
 from app.database import DatabasePool
 from app.models import StoredRequirement
 from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.demo_usage import charge_demo_write
 from app.repository.status_choices import applicable_choices
 from app.repository.workspaces import scoped_connection
 from app.rules.checklist import require_edit, require_same_edit
+from app.rules.demo_limits import require_demo_input
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
 
@@ -38,7 +40,7 @@ class ChecklistRepository:
     async def edit(
         self, provider_id: int, requirement_id: int, request: ChecklistEditRequest
     ) -> ChecklistEdit:
-        async with scoped_connection(self.pool, self.access) as conn:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.operation_id)
             previous = await (
                 await conn.execute(
@@ -70,6 +72,8 @@ class ChecklistRepository:
             current = StoredRequirement.model_validate(row)
             choices = await applicable_choices(conn, provider_id, requirement_id)
             require_edit(current, provider.provider_type, request, choices)
+            require_demo_input(self.access, request)
+            await charge_demo_write(conn, self.access, "edits")
             await conn.execute(
                 "UPDATE requirements SET status=%s,scheduled_date=%s,deadline=%s,version=version+1 WHERE id=%s",
                 (

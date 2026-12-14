@@ -87,7 +87,8 @@ def test_target_rejects_wrong_owners_versions_duplicates_and_invalid_values():
                 ).fetchall()
                 assert {row["confdeltype"]: row["n"] for row in policies} == {
                     "a": 1,
-                    "c": 41,
+                    "c": 42,
+                    "n": 1,
                     "r": 26,
                 }
                 collections = await (

@@ -5,6 +5,7 @@ import json
 import os
 from datetime import date
 
+import httpx
 import uvicorn
 from pydantic_ai.messages import UserPromptPart
 from pydantic_ai.models import override_allow_model_requests
@@ -154,6 +155,21 @@ def create_test_app(
 ):
     require_disposable_database(test_database_url, None)
     os.environ["DATABASE_URL"] = test_database_url
+    if os.environ.get("TEST_CHALLENGE") == "1":
+        from urllib.parse import parse_qs
+
+        from app import auth
+        from app.turnstile import verify_turnstile
+
+        def synthetic_siteverify(request):
+            fields = parse_qs(request.content.decode())
+            valid = fields.get("response", [""])[0].startswith("synthetic-browser-")
+            return httpx.Response(200, json={"success": valid, "hostname": "127.0.0.1", "action": "demo_login"})
+
+        async def synthetic_verifier(token, settings):
+            return await verify_turnstile(token, settings, transport=httpx.MockTransport(synthetic_siteverify))
+
+        auth.verify_turnstile = synthetic_verifier
     application = create_app()
     application.dependency_overrides[get_monitoring_date] = lambda: as_of
     output = output_for(scenario)

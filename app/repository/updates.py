@@ -6,6 +6,7 @@ from psycopg import AsyncConnection
 
 from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
+from app.demo_models import DemoAiLease
 from app.models import (
     AnalyzeUpdateResponse,
     FailureCategory,
@@ -14,8 +15,11 @@ from app.models import (
     UpdateClaim,
 )
 from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.demo_admission import reserve_demo_ai
+from app.repository.demo_usage import charge_demo_write
 from app.repository.snapshots import load_snapshot, save_snapshot
 from app.repository.workspaces import scoped_connection
+from app.rules.demo_limits import require_demo_input
 from app.rules.provider_state import require_active
 from db.queries import fetch_provider
 
@@ -32,6 +36,10 @@ FROM updates u WHERE u.id=%s AND u.workspace_id=%s
 
 class UpdateConflict(ValueError):
     """A request ID is already processing or belongs to different input."""
+
+
+class AdmittedUpdateClaim(UpdateClaim):
+    lease: DemoAiLease | None = None
 
 
 async def fetch_update(
@@ -100,8 +108,8 @@ class UpdateRepository:
         self.pool = pool
         self.access = access
 
-    async def claim(self, request: SubmitUpdateRequest) -> UpdateClaim:
-        async with scoped_connection(self.pool, self.access) as conn:
+    async def claim(self, request: SubmitUpdateRequest) -> AdmittedUpdateClaim:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.request_id)
             existing = await (
                 await conn.execute(
@@ -110,6 +118,7 @@ class UpdateRepository:
                 )
             ).fetchone()
             created = existing is None
+            lease = None
             if existing is None:
                 await lock_provider(
                     conn, request.provider_id, workspace_id=self.access.workspace_id
@@ -118,6 +127,9 @@ class UpdateRepository:
                     conn, request.provider_id, workspace_id=self.access.workspace_id
                 )
                 require_active(provider)
+                require_demo_input(self.access, request)
+                await charge_demo_write(conn, self.access, "updates")
+                lease = await reserve_demo_ai(conn, self.access)
                 existing = await (
                     await conn.execute(
                         """INSERT INTO updates
@@ -137,7 +149,7 @@ class UpdateRepository:
                 or saved.update_text != request.update_text
             ):
                 raise UpdateConflict("This request ID belongs to different input.")
-            return UpdateClaim(created=created, update=saved)
+            return AdmittedUpdateClaim(created=created, update=saved, lease=lease)
 
     async def complete(
         self, update_id: int, result: AnalyzeUpdateResponse

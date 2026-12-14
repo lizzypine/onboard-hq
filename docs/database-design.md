@@ -1003,16 +1003,51 @@ coordinated cutover; the generated snapshot is not evidence of Neon migration.
 ## Public demo abuse protection
 
 The [public demo abuse design](superpowers/specs/2026-12-13-public-demo-abuse-design.md)
-proposes Turnstile-verified demo login, shared admission limits, bounded demo data,
+governs Turnstile-verified demo login, shared admission limits, bounded demo data,
 reliable expiry cleanup, and operator-controlled revocation on the existing Cloud
-Run deployment. This is a proposed target for review, not implemented schema in
-`db/schema.sql` and not authorization to migrate Neon or deploy cloud resources.
+Run deployment. Repository code implements this target; this does not establish a
+live migration or authorize migrating Neon or deploying cloud resources.
 
-The target adds cascading per-demo-workspace aggregate usage counters and expiring
+The schema foundation is implemented in
+`db/migrations/20261213000100_public_demo_limits.sql` and the generated
+`db/schema.sql`: shared disabled-by-default demo control, immutable captured
+session generations, workspace usage counters, four reusable AI slots, and
+expiring challenge digest storage. New login transactions cap retained demo
+workspaces at 50 and initialize sample provider usage. Generation checks apply to
+session resolution and scoped transactions; legacy demos are backfilled at
+generation zero and cannot authenticate through the new code. Permanent sessions
+and data are preserved. Storage counter charges are atomic with provider/update/
+comment/edit/choice creation, after receipt matching and input/scope/version
+validation. Archived providers retain their capacity, and inline review/edit
+comments remain in their existing records. Demo text/checklist bounds and a
+64 KiB received-JSON-body limit are implemented without changing permanent
+contracts. AI admission atomically combines the 20-submission lifetime allowance,
+five-per-minute rate and one-per-workspace/four-global expiring leases. New saved
+update claims commit their snapshot/storage charge/admission together; matching
+receipts do not reserve again. Temporary questions preflight scope before admission
+and create no question-owned writes. Work has a 90-second deadline and 120-second
+lease expiry; release checks the exact slot generation. A deleted workspace leaves
+its slot occupied until exact release or expiry so cancellation cannot immediately
+overlap replacement work. Demo login verifies Turnstile before password comparison
+and commits a SHA-256 replay claim with workspace creation under the capacity gate.
+Claims expire after five minutes and are capped at 180; failed initialization rolls
+them back. Only digests and expiry are stored. Owner login does not depend on the
+challenge service. Private disable/enable/status commands update the shared control
+state without a public endpoint. Bounded draining attempts at most 100 demo
+workspaces under a 60-second budget, skips unavailable ordered locks and advances
+its cursor, rechecks expiry/generation after locks, and prunes expired digests.
+Expired personal-session cleanup shares the budget while preserving permanent
+data. Aggregate backlog counts reflect the last bounded read; expired and revoked
+counts may overlap. The job template and operational runbook are implemented
+artifacts; Turnstile keys, Neon migration, Cloud Run deployment, Scheduler/job setup,
+smoke checks and explicit demo enable remain separately verified operational work.
+The snapshot is not evidence of a live Neon migration.
+
+The implemented schema adds cascading per-demo-workspace aggregate usage counters and expiring
 AI admission metadata, a singleton demo enabled/generation control captured by
 demo sessions, bounded global lease slots, and an expiring digest-only accepted
-challenge replay guard. Exact DDL/constraint names belong in the implementation
-plan. Permanent sessions and source material do not consume demo quotas.
+challenge replay guard. Concrete DDL/constraint names are in the migration and
+implementation plan. Permanent sessions and source material do not consume demo quotas.
 
 Counters contain no question text, answers, UUIDs, plans, evidence, citations,
 or question associations. The temporary-question/no-new-question-owned-writes

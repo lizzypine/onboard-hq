@@ -12,8 +12,11 @@ from app.main import create_app
 PASSWORD = "synthetic-classroom-password"
 ORIGIN = "https://testserver"
 
-def sign_in(client, username="demo", password=PASSWORD):
-    return client.post("/auth/login", json={"username": username, "password": password},
+def sign_in(client, username="demo", password=PASSWORD, *, turnstile_token=None):
+    body = {"username": username, "password": password}
+    if turnstile_token is not None:
+        body["turnstile_token"] = turnstile_token
+    return client.post("/auth/login", json=body,
         headers={"Origin": ORIGIN, "X-Onboard-Request": "1", "X-Session-Context": "anonymous"})
 
 

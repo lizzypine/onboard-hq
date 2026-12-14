@@ -1,5 +1,7 @@
 """Native shared personal/demo login page with no embedded credentials."""
 
+from html import escape
+
 LOGIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in · Onboard HQ</title>
@@ -24,3 +26,21 @@ LOGIN_PAGE = """<!doctype html>
 <p id="login-status" role="status" aria-live="polite">Checking session…</p>
 </form>
 </div></div></main><script type="module" src="/static/login.js?v=2"></script></body></html>"""
+
+
+def render_login_page(site_key: str | None) -> str:
+    challenge = (
+        '<section id="demo-challenge" data-site-key="'
+        + escape(site_key or "", quote=True)
+        + '" hidden aria-label="Demo verification">'
+        '<p>Verify to try the public demo.</p><div id="challenge-widget"></div>'
+        '<p id="challenge-status" role="status" aria-live="polite"></p>'
+        '<button id="challenge-retry" type="button" hidden>Retry verification</button></section>'
+    )
+    return (
+        LOGIN_PAGE.replace(
+            '<button id="login-submit"', challenge + '<button id="login-submit"'
+        )
+        .replace("/static/login.js?v=2", "/static/login.js?v=3")
+        .replace("/static/auth.css?v=2", "/static/auth.css?v=3")
+    )

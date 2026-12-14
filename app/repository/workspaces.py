@@ -10,6 +10,7 @@ from psycopg.errors import SerializationFailure
 from app.auth_models import OperatorAccess, WorkspaceAccess
 from app.database import DatabasePool
 from app.repository import connection
+from app.repository.demo_control import check_demo_control, lock_demo_control
 from app.rules.auth import AuthenticationRequired, AuthForbidden, SessionChanged
 
 Conn = AsyncConnection[dict[str, Any]]
@@ -28,6 +29,8 @@ async def permanent_access(pool: DatabasePool) -> OperatorAccess:
 async def lock_access(
     conn: Conn, access: WorkspaceAccess, *, exclusive: bool = False
 ) -> None:
+    if access.mode == "session" and access.kind == "demo":
+        await lock_demo_control(conn)
     if access.mode == "session" and access.owner_account_id is not None:
         await conn.execute(
             "SELECT pg_advisory_xact_lock_shared(11001,%s)", (access.owner_account_id,)
@@ -44,6 +47,7 @@ async def check_access(
     conn: Conn, access: WorkspaceAccess, *, allow_expired: bool = False
 ) -> None:
     try:
+        await check_demo_control(conn, access)
         if access.mode == "operator":
             row = await (
                 await conn.execute(
@@ -69,7 +73,7 @@ async def check_access(
                 raise AuthenticationRequired("Authentication required.")
         row = await (
             await conn.execute(
-                """SELECT context_id,workspace_id,workspace_kind,owner_account_id,credential_version,
+            """SELECT context_id,workspace_id,workspace_kind,owner_account_id,credential_version,demo_generation,
             expires_at>clock_timestamp() AS alive FROM auth_sessions WHERE id=%s FOR SHARE""",
                 (access.session_id,),
             )
@@ -82,12 +86,14 @@ async def check_access(
             row["workspace_kind"],
             row["owner_account_id"],
             row["credential_version"],
+            row["demo_generation"],
         ) != (
             access.context_id,
             access.workspace_id,
             access.kind,
             access.owner_account_id,
             access.credential_version,
+            access.demo_generation,
         ):
             raise SessionChanged("The session changed. Reload before continuing.")
     except SerializationFailure:
@@ -96,13 +102,20 @@ async def check_access(
 
 @asynccontextmanager
 async def scoped_connection(
-    pool: DatabasePool, access: WorkspaceAccess, *, repeatable_read: bool = False
+    pool: DatabasePool, access: WorkspaceAccess, *, repeatable_read: bool = False,
+    demo_write: bool = False,
 ) -> AsyncIterator[Conn]:
     async with connection(pool) as conn:
         if repeatable_read:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         await lock_access(conn, access)
         await check_access(conn, access)
+        if demo_write and access.mode == "session" and access.kind == "demo":
+            row = await (await conn.execute(
+                "SELECT workspace_id FROM demo_usage WHERE workspace_id=%s FOR UPDATE", (access.workspace_id,),
+            )).fetchone()
+            if row is None:
+                raise AuthenticationRequired("Authentication required.")
         yield conn
 
 

@@ -10,6 +10,7 @@ from app.auth_models import WorkspaceAccess
 from app.database import DatabasePool
 from app.models import DemoRole, StoredProvider
 from app.repository import RecordNotFound, lock_provider, lock_retry
+from app.repository.demo_usage import charge_demo_write
 from app.repository.workspaces import scoped_connection
 from app.rules.provider_state import require_active
 from app.rules.status_choices import (
@@ -135,7 +136,7 @@ class StatusChoiceRepository:
 
     async def add(self, request: StatusChoiceRequest, role: DemoRole) -> StatusChoice:
         require_status_choice_manager(role)
-        async with scoped_connection(self.pool, self.access) as conn:
+        async with scoped_connection(self.pool, self.access, demo_write=True) as conn:
             await lock_retry(conn, request.operation_id)
             existing = await _saved_choice(
                 conn, request.operation_id, workspace_id=self.access.workspace_id
@@ -153,6 +154,7 @@ class StatusChoiceRepository:
                     request.requirement_id,
                     workspace_id=self.access.workspace_id,
                 )
+            await charge_demo_write(conn, self.access, "choices")
             row = await (
                 await conn.execute(
                     """INSERT INTO status_choices(operation_id,label,scope,provider_id,requirement_id,reviewer_role,workspace_id)

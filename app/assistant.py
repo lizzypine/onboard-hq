@@ -22,6 +22,7 @@ from app.auth_stream import scoped_sink
 from app.database import DatabaseUnavailable
 from app.embeddings import EmbeddingClient, EmbeddingUnavailable
 from app.generation import AgentConfigurationError
+from app.generation_limits import require_complete_demo_generation
 from app.qa import QAClock, _prompt, _retrieval, answer_captured
 from app.qa_agent import QAAgentFactory
 from app.qa_context import QuestionCapture
@@ -73,6 +74,7 @@ async def _plan(
             ),
             usage_limits=UsageLimits(request_limit=1),
         )
+    require_complete_demo_generation(result.all_messages())
     capture.plan = result.output
     return result.output
 
@@ -183,6 +185,7 @@ async def _progress_answer(
     model = None
     unavailable = plan.scope == "mixed" and not retrieved
     try:
+        await repo.validate_demo_access()
         agent = factory()
         model = agent.model.model_name if isinstance(agent.model, Model) else None
         prompt = {
@@ -200,6 +203,7 @@ async def _progress_answer(
             result = await agent.run(
                 json.dumps(prompt), usage_limits=UsageLimits(request_limit=1)
             )
+        require_complete_demo_generation(result.all_messages())
         answer, unavailable = _combined(
             progress, plan, result.output, retrieved, capture.licensing_excerpts
         )
@@ -237,6 +241,7 @@ async def ask_unified(
         progress = capture.progress
         if progress is None:
             raise InvalidAnswer("Captured progress is unavailable.")
+        await repo.validate_demo_access()
         plan = await _plan(capture, request, progress, planner_factory)
     except STAGE_ERRORS as error:
         log_failure("planning", error)

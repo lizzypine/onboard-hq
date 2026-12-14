@@ -6,6 +6,7 @@ from app.models import ReviewDecision, ReviewRequest, StoredRequirement
 from app.repository import RecordNotFound, lock_provider
 from app.repository.updates import fetch_update
 from app.repository.workspaces import scoped_connection
+from app.rules.demo_limits import require_demo_input
 from app.rules.provider_state import require_active
 from app.rules.review import ReviewConflict, resolve_review
 from db.queries import fetch_provider
@@ -58,6 +59,7 @@ class ReviewRepository:
             ).fetchone()
             requirement = StoredRequirement.model_validate(current)
             change = resolve_review(requirement, suggestion, request)
+            require_demo_input(self.access, request)
             if change.outcome != "rejected":
                 await conn.execute(
                     "UPDATE requirements SET status=%s,scheduled_date=%s,version=version+1 WHERE id=%s",
