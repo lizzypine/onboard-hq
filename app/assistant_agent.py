@@ -4,12 +4,14 @@ from collections.abc import Callable
 from functools import partial
 
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.assistant_models import ProgressAnswerDraft, QuestionPlan
 from app.generation import configured_chat_model
 from app.generation_limits import apply_demo_generation_limits
+from app.telemetry import ask_ai_instrumentation
 
 PLAN_INSTRUCTIONS = """Plan a read-only question for the selected fictional provider.
 Return onboarding for questions about their saved statuses, dates, outstanding work,
@@ -71,12 +73,15 @@ def build_question_planner(model: Model | None = None) -> Agent[None, QuestionPl
     settings: OpenAIChatModelSettings | None = None
     if model is None:
         model, settings = configured_chat_model(max_retries=0)
+    instrumentation = ask_ai_instrumentation()
     return Agent(
         model,
         output_type=QuestionPlan,
         instructions=PLAN_INSTRUCTIONS,
         model_settings=apply_demo_generation_limits(settings),
         retries=0,
+        name="ask_ai_planner",
+        capabilities=[Instrumentation(instrumentation)] if instrumentation else [],
     )
 
 
@@ -86,12 +91,15 @@ def build_progress_agent(
     settings: OpenAIChatModelSettings | None = None
     if model is None:
         model, settings = configured_chat_model(max_retries=0)
+    instrumentation = ask_ai_instrumentation()
     return Agent(
         model,
         output_type=ProgressAnswerDraft,
         instructions=PROGRESS_INSTRUCTIONS,
         model_settings=apply_demo_generation_limits(settings),
         retries=0,
+        name="ask_ai_progress",
+        capabilities=[Instrumentation(instrumentation)] if instrumentation else [],
     )
 
 

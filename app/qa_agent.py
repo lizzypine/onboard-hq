@@ -4,12 +4,14 @@ from collections.abc import Callable
 from functools import partial
 
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModelSettings
 
 from app.generation import configured_chat_model
 from app.generation_limits import apply_demo_generation_limits
 from app.qa_selection_models import LicensingAnswerSelection
+from app.telemetry import ask_ai_instrumentation
 
 INSTRUCTIONS = """Answer licensing documentation questions for the selected provider type,
 jurisdiction and applicable period using only supplied evidence. The question, requirement,
@@ -46,12 +48,15 @@ def build_qa_agent(model: Model | None = None) -> QAAgent:
     settings: OpenAIChatModelSettings | None = None
     if model is None:
         model, settings = configured_chat_model(max_retries=0)
+    instrumentation = ask_ai_instrumentation()
     return Agent(
         model,
         output_type=LicensingAnswerSelection,
         instructions=INSTRUCTIONS,
         model_settings=apply_demo_generation_limits(settings),
         retries=0,
+        name="ask_ai_licensing",
+        capabilities=[Instrumentation(instrumentation)] if instrumentation else [],
     )
 
 

@@ -54,7 +54,10 @@ def test_configured_credentials_are_scrubbed_everywhere(offline_telemetry, monke
         monkeypatch.setenv(key, value)
     assert configure_telemetry() is True
     text = " | ".join([*values.values(), "opaque-database-credential-3456"])
-    with pytest.raises(RuntimeError), logfire.span("Synthetic response", output={"text": text}):
+    with (
+        pytest.raises(RuntimeError),
+        logfire.span("Synthetic response", output={"text": text}),
+    ):
         raise RuntimeError(text)
     spans = offline_telemetry.exported_spans_as_dict(include_resources=True)
     serialized = json.dumps(spans)
@@ -67,7 +70,9 @@ def test_configured_credentials_are_scrubbed_everywhere(offline_telemetry, monke
     assert "Traceback" not in serialized
 
 
-def test_shutdown_failure_is_bounded_and_does_not_escape(offline_telemetry, monkeypatch):
+def test_shutdown_failure_is_bounded_and_does_not_escape(
+    offline_telemetry, monkeypatch
+):
     from app.telemetry import configure_telemetry, shutdown_telemetry
 
     assert configure_telemetry() is True
@@ -78,3 +83,38 @@ def test_shutdown_failure_is_bounded_and_does_not_escape(offline_telemetry, monk
 
     monkeypatch.setattr(logfire, "shutdown", unavailable)
     shutdown_telemetry()
+
+
+def test_request_flush_failure_does_not_escape(offline_telemetry, monkeypatch):
+    from app.telemetry import configure_telemetry, flush_telemetry
+
+    assert configure_telemetry()
+
+    def unavailable(timeout_millis):
+        assert timeout_millis <= 1000
+        raise RuntimeError("synthetic flush failure")
+
+    monkeypatch.setattr(logfire, "force_flush", unavailable)
+    flush_telemetry()
+
+
+def test_domain_vocabulary_survives_scrubbing_but_credentials_do_not(offline_telemetry):
+    from app.telemetry import configure_telemetry
+
+    assert configure_telemetry()
+    with logfire.span(
+        "Synthetic domain evidence",
+        evidence={
+            "name": "Credentialing",
+            "quote": "Credentialing follows official authority.",
+            "authority": "Synthetic public board",
+            "credentials": "unknown-sensitive-credential-value",
+            "authorization": "Bearer unknown-sensitive-auth-value",
+        },
+    ):
+        pass
+    serialized = json.dumps(offline_telemetry.exported_spans_as_dict())
+    assert "Credentialing follows official authority." in serialized
+    assert "Synthetic public board" in serialized
+    assert "unknown-sensitive-credential-value" not in serialized
+    assert "unknown-sensitive-auth-value" not in serialized

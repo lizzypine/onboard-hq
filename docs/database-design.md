@@ -743,6 +743,15 @@ history, server cache, saved-answer GET route, UUID recovery receipt, or automat
 replay. A UUID correlates only the immediate response; asking again performs new
 work against current saved evidence.
 
+The [Ask AI Logfire design](superpowers/specs/2026-12-14-ask-ai-logfire-design.md)
+adds an explicitly enabled external diagnostic retention exception: questions,
+model prompts/evidence/responses, validation details and checked answers from both
+demo and permanent-owner requests may be retained in `elizabethpine4/onboard-hq`
+(US). Those copies follow the Logfire project's retention and access controls;
+browser clearing and demo-workspace cleanup do not delete them. Ordinary logs
+remain content-free and credentials remain excluded. This changes no application
+tables, question-owned writes, cache/recovery behavior or implemented schema.
+
 Read-only repeatable-read transactions capture provider/checklist/history and
 eligible licensing version IDs coherently. Source text is loaded only for licensing
 or mixed retrieval; a content-reading outage does not block a pure progress answer
@@ -761,7 +770,8 @@ policy prefixes are withheld until generation completes. Qualifications and
 conflicting positions stay together before the final freshness check. A failed or interrupted stream clears the
 browser's unfinished answer. JSON callers retain the existing response contract.
 Streaming creates no question, event, capture or citation records and adds no
-schema changes. New diagnostics contain only stage/error categories.
+schema changes. Ordinary diagnostics contain only stage/error categories; the
+explicitly enabled Logfire exception above permits retained Ask AI content.
 
 The following legacy tables, their immutability constraints, and existing records
 remain implemented in `db/schema.sql`; the new request path never populates them.

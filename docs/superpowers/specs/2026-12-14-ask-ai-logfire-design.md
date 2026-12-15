@@ -75,6 +75,15 @@ be settled during implementation. Preserve model routing, retries, token limits,
 demo accounting, session authority, exact citation checks and public failure
 responses. Telemetry failures must not fail an otherwise successful Ask AI call.
 
+Keep native exception payloads out of SDK events; safe types and bounded validation
+details are sufficient alongside separately captured model responses. Export
+through one fixed OTLP destination after SDK scrubbing and a final credential/key
+redaction boundary; disable SDK automatic exporters and reject ambiguous endpoint
+or token configuration. Flush after normal terminal delivery and outside demo
+admission deadlines, with bounded cancellation cleanup, so slow export cannot
+turn a checked answer into a timeout. Use the public OpenTelemetry exporter
+interfaces while retaining the Logfire SDK's native span and agent data format.
+
 ## Credentials and rollout
 
 Reuse the wizard's existing ignored local credential; never print or commit it.

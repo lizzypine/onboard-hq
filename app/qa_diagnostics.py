@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from pydantic_ai.exceptions import ModelConnectionError, ModelTimeoutError
 
 from app.embeddings import EmbeddingUnavailable
+from app.qa_telemetry import record_failure
 from app.rules.qa import InvalidAnswer
 
 logger = logging.getLogger(__name__)
@@ -109,4 +110,15 @@ def log_failure(stage: Stage, error: BaseException) -> None:
         http_status,
         sqlstate,
         _failure_reason(error),
+    )
+    record_failure(
+        stage,
+        error,
+        {
+            "category": category,
+            "cause": cause,
+            "http_status": http_status,
+            "sqlstate": sqlstate,
+            "reason": _failure_reason(error),
+        },
     )

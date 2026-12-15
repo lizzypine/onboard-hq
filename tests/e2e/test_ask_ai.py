@@ -50,6 +50,17 @@ def send(dialog, question):
     dialog.get_by_role("button", name=ASK).click()
 
 
+def test_retention_notice_and_dialog_clearing(page, app_server):
+    dialog = open_ask(page, app_server)
+    expect(dialog).to_contain_text("retained in Logfire")
+    expect(dialog).to_contain_text("Use synthetic information only")
+    question = dialog.get_by_label("What would you like to know?")
+    question.fill("Synthetic question to discard")
+    dialog.get_by_role("button", name="Close Ask AI").click()
+    page.get_by_role("button", name="Ask AI", exact=True).click()
+    expect(question).to_have_value("")
+
+
 def test_ask_modal_keyboard_focus_and_suggestions(page, app_server):
     button = load_dashboard(page, app_server)
     expect(page.locator("#ask-dialog")).not_to_have_attribute("open", "")

@@ -43,6 +43,9 @@ def local_demo_configuration(monkeypatch):
     monkeypatch.setenv("TURNSTILE_DISABLED", "true")
     monkeypatch.setenv("LOGFIRE_ENABLED", "false")
     monkeypatch.setenv("LOGFIRE_SEND_TO_LOGFIRE", "false")
+    for name in tuple(os.environ):
+        if name.startswith("OTEL_"):
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture(scope="session", autouse=True)

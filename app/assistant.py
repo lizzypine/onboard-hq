@@ -36,6 +36,7 @@ from app.qa_models import (
     RankedPassage,
 )
 from app.qa_selection_models import LicensingExcerpt
+from app.qa_telemetry import trace_stage, traced_operation
 from app.repository.qa import QARepository
 from app.rules.assistant import build_progress_claims
 from app.rules.knowledge import KnowledgeConflict
@@ -56,6 +57,7 @@ STAGE_ERRORS = (
 )
 
 
+@traced_operation("planning")
 async def _plan(
     capture: QuestionCapture,
     request: AskRequest,
@@ -199,14 +201,16 @@ async def _progress_answer(
                 monitoring_rules_version=progress.monitoring_rules_version,
             ).model_dump(mode="json"),
         }
-        async with timeout(45):
-            result = await agent.run(
-                json.dumps(prompt), usage_limits=UsageLimits(request_limit=1)
-            )
+        with trace_stage("generation"):
+            async with timeout(45):
+                result = await agent.run(
+                    json.dumps(prompt), usage_limits=UsageLimits(request_limit=1)
+                )
         require_complete_demo_generation(result.all_messages())
-        answer, unavailable = _combined(
-            progress, plan, result.output, retrieved, capture.licensing_excerpts
-        )
+        with trace_stage("validation"):
+            answer, unavailable = _combined(
+                progress, plan, result.output, retrieved, capture.licensing_excerpts
+            )
     except STAGE_ERRORS as error:
         log_failure("generation", error)
         answer = None

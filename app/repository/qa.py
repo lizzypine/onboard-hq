@@ -9,6 +9,7 @@ from app.knowledge_models import CorpusSnapshot
 from app.qa_answers import build_answer
 from app.qa_context import QuestionCapture
 from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
+from app.qa_telemetry import traced_operation
 from app.repository.knowledge_reads import (
     Conn,
     eligible_version_ids,
@@ -74,6 +75,7 @@ class QARepository:
         if is_demo(self.access):
             await self.validate_access()
 
+    @traced_operation("capture")
     async def capture(self, request: AskRequest, as_of: date) -> QuestionCapture:
         async with scoped_connection(
             self.pool, self.access, repeatable_read=True
@@ -181,6 +183,7 @@ class QARepository:
             corpus.chunks, [r["id"] for r in keywords], [r["id"] for r in vectors]
         )
 
+    @traced_operation("finalization")
     async def finalize(
         self,
         capture: QuestionCapture,

@@ -316,7 +316,7 @@ PAGE = """<!doctype html>
     <header class="knowledge-dialog-header">
       <h2 id="ask-heading">Ask AI</h2>
       <button type="button" class="knowledge-close" aria-label="Close Ask AI">×</button>
-      <p id="ask-description" class="knowledge-muted">Answers from approved licensing sources and saved onboarding records. Answers do not change the checklist. Questions and answers are temporary and clear when this window closes.</p>
+      <p id="ask-description" class="knowledge-muted">Answers from approved licensing sources and saved onboarding records. Answers do not change the checklist. Questions and answers clear from this window when it closes. When debugging telemetry is enabled, questions, evidence and responses are retained in Logfire. Use synthetic information only.</p>
     </header>
     <div class="knowledge-dialog-body">
       <p id="ask-scope" class="knowledge-context"></p>
