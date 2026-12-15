@@ -78,10 +78,13 @@ from app.rules.status_choices import StatusChoiceConflict, StatusChoiceForbidden
 from app.session_cleanup import run_cleanup_loop
 from app.source_extraction import SourceError
 from app.status_choice_routes import router as status_choice_router
+from app.telemetry import configure_telemetry, shutdown_telemetry
+from app.telemetry_http import AskAiTelemetryMiddleware
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    configure_telemetry()
     pool: DatabasePool | None
     try:
         pool = create_pool(database_url())
@@ -99,6 +102,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             await asyncio.gather(cleanup, return_exceptions=True)
         if pool is not None:
             await pool.close()
+        await asyncio.to_thread(shutdown_telemetry)
 
 
 router = APIRouter()
@@ -320,11 +324,20 @@ def create_app() -> FastAPI:
     )
     application = FastAPI(
         title="Onboard HQ",
+        # Native FastAPI telemetry activates automatically with global providers.
+        # Ask AI uses explicit spans; authentication and other routes stay excluded.
+        telemetry={
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "auto_configure": False,
+        },
         lifespan=lifespan,
         docs_url="/docs" if documentation else None,
         redoc_url="/redoc" if documentation else None,
         openapi_url="/openapi.json" if documentation else None,
     )
+    application.add_middleware(AskAiTelemetryMiddleware)
     application.add_middleware(SessionAuthMiddleware)
     application.include_router(auth_router)
     for auth_error_type in AUTH_ERRORS:

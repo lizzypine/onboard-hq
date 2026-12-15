@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.assistant import ask_unified
@@ -25,9 +25,11 @@ from app.qa_agent import QAAgentFactory, get_qa_agent_factory
 from app.qa_delivery import AnswerSink
 from app.qa_models import AskRequest, QuestionAnswer
 from app.qa_stream import stream_answer
+from app.qa_telemetry import question_trace
 from app.repository.demo_admission import reserve_demo_ai
 from app.repository.qa import QARepository
 from app.repository.workspaces import scoped_connection
+from app.telemetry_http import TRACE_STARTED
 
 router = APIRouter()
 
@@ -40,6 +42,7 @@ def get_qa_clock() -> QAClock:
 async def ask(
     access: Access,
     request: AskRequest,
+    http_request: Request,
     pool: Annotated[DatabasePool, Depends(get_pool)],
     embeddings: Annotated[EmbeddingClient, Depends(get_embedding_client)],
     agent_factory: Annotated[QAAgentFactory, Depends(get_qa_agent_factory)],
@@ -58,25 +61,25 @@ async def ask(
             lease = await reserve_demo_ai(conn, access)
 
     async def answer(publish: AnswerSink | None = None) -> QuestionAnswer:
-        if request.mode == "unified":
-            return await ask_unified(
-                repo,
-                request,
-                embeddings,
-                agent_factory,
-                planner_factory,
-                progress_factory,
-                clock,
-                publish,
-            )
-        return await ask_question(
-            repo,
-            request,
-            embeddings,
-            agent_factory,
-            clock,
-            publish,
-        )
+        http_request.scope[TRACE_STARTED] = True
+        with question_trace(request) as trace:
+            if request.mode == "unified":
+                result = await ask_unified(
+                    repo,
+                    request,
+                    embeddings,
+                    agent_factory,
+                    planner_factory,
+                    progress_factory,
+                    clock,
+                    publish,
+                )
+            else:
+                result = await ask_question(
+                    repo, request, embeddings, agent_factory, clock, publish
+                )
+            trace.complete(result)
+            return result
 
     if "application/x-ndjson" in [value.strip() for value in accept.split(",")]:
         try:

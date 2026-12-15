@@ -21,6 +21,7 @@ from app.qa_delivery import AnswerSink
 from app.qa_diagnostics import Stage, log_failure
 from app.qa_generation import generate_licensing
 from app.qa_models import AnswerDraft, AskRequest, QuestionAnswer, RankedPassage
+from app.qa_telemetry import trace_stage, traced_operation
 from app.repository.qa import QARepository
 from app.rules.knowledge import JURISDICTION, KnowledgeConflict, require_space
 from app.rules.qa import InvalidAnswer, validate_answer
@@ -72,6 +73,7 @@ def _prompt(
     )
 
 
+@traced_operation("retrieval")
 async def _retrieval(
     repo: QARepository,
     capture: QuestionCapture,
@@ -82,7 +84,13 @@ async def _retrieval(
         capture.space, embeddings.model, embeddings.version, embeddings.dimensions
     )
     await repo.validate_demo_access()
-    vectors = await embeddings.embed([question])
+    with trace_stage(
+        "embedding",
+        model=embeddings.model,
+        version=embeddings.version,
+        dimensions=embeddings.dimensions,
+    ):
+        vectors = await embeddings.embed([question])
     validate_vectors(vectors, 1, capture.space.dimensions)
     corpus = await repo.corpus(capture)
     capture.corpus = corpus
@@ -153,7 +161,8 @@ async def answer_captured(
                 generation_model,
                 publish,
             )
-        validate_answer(draft, retrieved)
+        with trace_stage("validation"):
+            validate_answer(draft, retrieved)
     except (
         AgentConfigurationError,
         AgentRunError,

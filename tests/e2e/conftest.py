@@ -75,6 +75,8 @@ class AppServer:
                 "TURNSTILE_SECRET_KEY": "synthetic-verification-secret" if self.challenge else "",
                 "TURNSTILE_EXPECTED_HOSTNAME": "127.0.0.1" if self.challenge else "",
                 "TEST_CHALLENGE": "1" if self.challenge else "0",
+                "LOGFIRE_ENABLED": "false",
+                "LOGFIRE_SEND_TO_LOGFIRE": "false",
             },
             stdout=self.log_handle,
             stderr=subprocess.STDOUT,

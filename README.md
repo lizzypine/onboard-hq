@@ -191,6 +191,51 @@ The diagnostic includes no question, evidence, credentials, URL, upstream messag
 or traceback. The browser still receives the generic unavailable message. After
 merging, rebuild/redeploy before reproducing a failure to get these fields.
 
+## Ask AI inspection in Logfire
+
+`LOGFIRE_ENABLED=true` enables full Ask AI content tracing to the US project
+`elizabethpine4/onboard-hq`, with service name `onboard-hq`. This includes public
+demo and permanent-owner requests: questions, model instructions and evidence,
+model responses (including rejected outputs when available), validation details,
+checked final answers, model identity, reported token usage and stage durations.
+Open the project's Live view, filter to this service and **Ask AI request**, then
+expand the request to inspect its planning, retrieval and answer-generation spans.
+The three agent names are `ask_ai_planner`, `ask_ai_licensing` and `ask_ai_progress`.
+
+This is an explicit external retention exception to the earlier content-free
+diagnostic policy, described in
+`docs/superpowers/specs/2026-12-14-ask-ai-logfire-design.md`. Logfire copies follow
+the project's configured retention and access controls. Closing the dialog,
+logging out or deleting an expired demo workspace does not delete those copies.
+Use synthetic information only. Ordinary application logs remain content-free;
+authentication, unrelated agents, browser activity, HTTP headers and database
+queries are not instrumented. SDK scrubbing remains enabled, with additional
+redaction of configured credential values; it cannot guarantee detection of every
+sensitive value a visitor types.
+
+For local use, reuse the wizard's ignored `.logfire/logfire_credentials.json` for
+this exact project or supply `LOGFIRE_TOKEN` through the ignored local secret
+mechanism. Never print or commit the credential. Set `LOGFIRE_ENABLED=true` only
+for the process that should export. The default is disabled; missing credentials
+or telemetry configuration failures also leave Ask AI usable without tracing.
+Automated tests explicitly disable live export and use in-memory exporters.
+
+Production requires a send-only credential for this exact project in Google
+Secret Manager, exposed to Cloud Run as `LOGFIRE_TOKEN`, plus
+`LOGFIRE_ENABLED=true`. Keep the normal write token on the backend. Production
+secret/IAM/revision changes require approval of the concrete rollout; the demo
+cleanup Scheduler setup is a separate operation. Roll back capture by setting
+`LOGFIRE_ENABLED=false` on a new Cloud Run revision. This stops future collection,
+while already ingested records retain the project's existing retention.
+
+Verification requires a fresh **Ask AI request** trace in this exact project with
+matching model child spans and the checked answer. A successful exporter flush
+alone does not establish ingestion. Use an explicitly authorized synthetic local
+operation with TestModel and real model requests disabled for setup verification;
+do not run live paid model reproductions as part of automated tests.
+See [Logfire operations](docs/logfire-operations.md) for the concrete proposed
+production secret/permission/revision changes, verification and rollback.
+
 ## API documentation by environment
 
 The Docker image defaults to `APP_ENV=production`, which disables `/docs`,
@@ -402,6 +447,8 @@ retries or saved-question recovery. A request UUID correlates the response and d
 not deduplicate future submissions. Changes to saved evidence during generation
 produce a freshness warning; ask again for current facts. Configured model gateway
 retention is separate from this application's database behavior.
+Explicitly enabled Logfire tracing also retains copies outside the application
+database, as described under **Ask AI inspection in Logfire** above.
 
 The licensing question fixtures exercise exact hybrid retrieval and citation
 plumbing using source-bound excerpts, deterministic embeddings and TestModel
