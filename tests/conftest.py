@@ -29,6 +29,8 @@ from tests.database import ROOT, configured_test_url, migrate_test_database
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.local_postgres import stop_local_database
 
+pytest_plugins = ("tests.telemetry_fixtures",)
+
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".superpowers/browsers"))
 
 
@@ -39,6 +41,8 @@ def local_demo_configuration(monkeypatch):
     monkeypatch.setenv("DEMO_AUTH_DISABLED", "true")
     monkeypatch.setenv("DEMO_PASSWORD", "synthetic-api-docs-password")
     monkeypatch.setenv("TURNSTILE_DISABLED", "true")
+    monkeypatch.setenv("LOGFIRE_ENABLED", "false")
+    monkeypatch.setenv("LOGFIRE_SEND_TO_LOGFIRE", "false")
 
 
 @pytest.fixture(scope="session", autouse=True)

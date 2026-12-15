@@ -78,10 +78,12 @@ from app.rules.status_choices import StatusChoiceConflict, StatusChoiceForbidden
 from app.session_cleanup import run_cleanup_loop
 from app.source_extraction import SourceError
 from app.status_choice_routes import router as status_choice_router
+from app.telemetry import configure_telemetry, shutdown_telemetry
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    configure_telemetry()
     pool: DatabasePool | None
     try:
         pool = create_pool(database_url())
@@ -99,6 +101,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             await asyncio.gather(cleanup, return_exceptions=True)
         if pool is not None:
             await pool.close()
+        await asyncio.to_thread(shutdown_telemetry)
 
 
 router = APIRouter()
