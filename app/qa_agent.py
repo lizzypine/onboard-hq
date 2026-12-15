@@ -27,7 +27,11 @@ Use supported only for concise claims directly supported by evidence. Each claim
 only supplied excerpt IDs, using {"excerpt_id": "..."} references. Each passage provides
 a whole_excerpt_id and consecutive excerpts whose text preserves the full passage.
 Select a whole passage or specific excerpts supporting the claim, including needed
-exceptions and qualifications. Python supplies exact quotes and positions. Never generate
+exceptions and qualifications. Use at most eight citations per claim. When supporting text
+spans many excerpts from the same passage, prefer its whole_excerpt_id as one citation.
+If evidence from multiple passages would still exceed eight citations, split the claim
+into smaller supported claims. Never omit supporting evidence, exceptions or qualifications
+to fit the limit. Python supplies exact quotes and positions. Never generate
 quote text, character offsets, chunk IDs, URLs or source metadata in citations. Repeated
 text in different excerpts has distinct IDs; select the intended supplied ID.
 Use more_information_needed and specify missing facts when

@@ -37,6 +37,13 @@ codes and excerpt IDs, with no free policy narrative. Neither schema accepts
 generated licensing quotes, offsets, passage IDs or source metadata. Progress
 and handoff evidence contracts remain unchanged.
 
+Licensing instructions make the existing eight-citation-per-claim limit explicit.
+Prefer a whole-passage ID when supporting text spans many parts of that passage;
+if evidence from multiple passages still exceeds the limit, split the claim into
+smaller supported claims. Preserve supporting evidence, exceptions and
+qualifications rather than dropping them to fit. This guidance does not guarantee
+model compliance: over-limit output remains invalid, with no automatic retry.
+
 Python resolves selected IDs to immutable catalog entries and builds the existing
 `CitationRef` and `AnswerDraft` contracts. Unknown IDs, IDs outside the supplied
 context, duplicate spans and invalid outcomes remain failures. Run the existing
