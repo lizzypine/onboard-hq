@@ -20,6 +20,77 @@ POLICY = (
     "Exception: existing approvals follow their original conditions."
 )
 
+FRAGMENTED_POLICY = (
+    "Synthetic only: Initial applications require TEST-A.\n"
+    "Renewals require TEST-B.\n"
+    "Include the reference number.\n"
+    "Use the current form.\n"
+    "Keep a copy of the form.\n"
+    "Check the applicable period.\n"
+    "Follow the form instructions.\n"
+    "Ask a Manager about unclear applicability.\n"
+    "Exception: existing approvals retain their original conditions."
+)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("mode", ["licensing", "unified"])
+@pytest.mark.parametrize("whole_passage", [False, True])
+def test_fragmented_policy_keeps_exception_in_one_bounded_citation(
+    client, seeded_provider, db_url, stream, mode, whole_passage
+):
+    version = publish_text(client, FRAGMENTED_POLICY, scopes=[SCOPE | {"topic": "dea"}])
+    chunk_id = version["chunks"][0]["id"]
+    refs = (
+        [evidence(chunk_id)]
+        if whole_passage
+        else [evidence(chunk_id, part=index) for index in range(1, 10)]
+    )
+    model = TestModel(
+        custom_output_args={
+            "outcome": "supported",
+            "claims": [
+                {
+                    "text": "Follow the synthetic form rules; existing approvals retain their original conditions.",
+                    "citations": refs,
+                }
+            ],
+        }
+    )
+    install_model(model)
+    before = client.get(f"/providers/{seeded_provider.id}").json()
+    response = client.post(
+        "/qa/ask",
+        json=ask_body(seeded_provider, "Which DEA forms are used?", mode=mode),
+        headers={"Accept": "application/x-ndjson" if stream else "application/json"},
+    )
+    assert response.status_code == 200
+    if stream:
+        events = frames(response)
+        assert events[-1]["type"] == "complete"
+        if not whole_passage:
+            assert not any(event["type"] == "section" for event in events)
+        answer = events[-1]["answer"]
+    else:
+        answer = response.json()
+    if whole_passage:
+        assert answer["state"] == "completed"
+        assert answer["outcome"] == "supported"
+        citation = answer["claims"][0]["citations"][0]
+        assert len(answer["claims"][0]["citations"]) == 1
+        assert citation["quote"] == FRAGMENTED_POLICY
+        assert citation["quote"] == version["text"][
+            citation["char_start"] : citation["char_end"]
+        ]
+        assert citation["version_id"] == version["id"]
+        assert citation["source_checksum"] == version["checksum"]
+    else:
+        assert answer["state"] == "failed"
+        assert answer["outcome"] == "service_unavailable"
+        assert answer["claims"] == []
+    assert client.get(f"/providers/{seeded_provider.id}").json() == before
+    assert_no_question_records(db_url)
+
 
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("scope", ["licensing", "unified", "mixed"])
