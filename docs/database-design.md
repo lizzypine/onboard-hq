@@ -19,8 +19,10 @@ unified question plans and captured onboarding evidence. The ninth adds standalo
 requirement comments and optional comments on saved edits and decisions. The
 tenth migration adds a scoped status-choice catalog and a nullable captured
 vocabulary reference on QA progress requirements. The eleventh adds workspaces,
-the singleton owner account, sessions and bounded login windows, backfilling
-existing data into the permanent workspace. These
+the primary owner account, sessions and bounded login windows, backfilling
+existing data into the permanent workspace. The twelfth adds public-demo admission
+and usage controls. The thirteenth adds the bounded second permanent administrator
+without creating another workspace or changing saved history. These
 definitions are implemented in migrations and the generated snapshot; availability
 in an application database depends on explicitly applying migrations. Migrations are not applied
 automatically; follow [the cutover runbook](database-cutover.md) for an existing
@@ -947,11 +949,12 @@ rollup, automatic parent save, substep dates, or recurring task reset is propose
 
 ## Demo sessions and permanent owner account
 
-This design is **implemented in migration `20261212000100` and `db/schema.sql`**. The scoped
+The base design is **implemented in migration `20261212000100` and `db/schema.sql`**. The scoped
 [design](superpowers/specs/2026-12-12-demo-session-workspaces-design.md) describes
 temporary demo workspaces and one privately provisioned permanent username/password
-account, sharing one login form. Public registration, invitations, additional
-permanent accounts, and account-administration UI remain outside this target.
+account, sharing one login form. Migration `20261215000100` adds the bounded
+second administrator described below. Public registration, invitations, permanent
+accounts beyond this pair, and account-administration UI remain outside this target.
 Applying the migration to Neon, creating the real account, and deployment remain
 separately authorized rollout actions.
 
@@ -959,7 +962,7 @@ separately authorized rollout actions.
   checklists, histories, comments, and status choices in one permanent workspace.
   Each successful demo login receives its own fresh synthetic sample workspace;
   never clone the permanent workspace's mutable data into a demo.
-- Add singleton `owner_accounts` with a normalized username distinct from `demo`,
+- Store the primary and fixed named administrator in `owner_accounts`, with normalized usernames distinct from `demo`,
   an encoded Argon2id password hash, credential version, and immutable permanent
   workspace reference. Private operator create/reset commands use hidden terminal
   password input; no default credentials, plaintext password column, startup
@@ -1010,20 +1013,21 @@ Forward dbmate migrations, upgrade/backup rehearsals, isolation tests and deleti
 races run only on disposable PostgreSQL. Live availability depends on the explicit
 coordinated cutover; the generated snapshot is not evidence of Neon migration.
 
-### Proposed second permanent administrator
+### Bounded second permanent administrator
 
 The [shared persistent administrator design](superpowers/specs/2026-12-15-shared-persistent-admin-design.md)
-proposes one bounded additional account, `demo-persistent-storage`, sharing the
+defines one bounded additional account, `demo-persistent-storage`, sharing the
 existing permanent workspace with the primary account and retaining the same
-application capabilities. This is not yet implemented in `db/schema.sql`.
+application capabilities. This is implemented in migration `20261215000100` and
+`db/schema.sql`; that does not establish that Neon has been migrated.
 
-Replace the singleton account bound with two unique immutable account kinds,
+The singleton account bound is replaced with two unique immutable account kinds,
 `primary` and `persistent_demo_admin`; only the second kind may use the fixed new
 username, and it must use that name. Preserve the existing primary account,
 workspace, saved records and sessions. Keep separate password hashes, credential
 versions and account-scoped session revocation. Neither logout nor expiry deletes
 the shared permanent data. Temporary public demo deletion remains unchanged.
-Migration, real-account creation and deployment require their separate concrete
+Neon migration, real-account creation and deployment require their separate concrete
 rollout review. Additional accounts beyond these two remain outside the target.
 
 ## Public demo abuse protection
@@ -1087,7 +1091,7 @@ without deleting permanent data. `docs/proposal.md` remains unchanged.
 
 The implemented application uses the bounded **Demo sessions and permanent owner
 account** design above.
-Managed external sign-in, additional permanent users, staff memberships, and
+Managed external sign-in, permanent users beyond the named pair, staff memberships, and
 authenticated Manager/Proposer role mapping remain deferred. Current simulated
 roles are not real access control.
 

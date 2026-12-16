@@ -121,6 +121,7 @@
 - Create: `tests/test_persistent_admin_sessions.py`
 - Create: `tests/e2e/test_persistent_admin.py`
 - Modify: `tests/test_workspace_streams.py` as needed for account-specific stream revocation cases.
+- Modify: `tests/test_provider_additions_upgrade.py` to expect the thirteenth migration and its exact version while retaining all historical-data preservation assertions.
 - Modify: `README.md`, `AGENTS.md`, `docs/database-design.md`, `docs/database-cutover.md`.
 - Update status wording: `docs/superpowers/specs/2026-12-15-shared-persistent-admin-design.md` once implemented.
 
@@ -128,7 +129,7 @@
 - Test-only fixture helper `async def create_shared_admins(pool) -> tuple[StoredOwner, StoredOwner]`: create the two real accounts with distinct synthetic passwords, using the real password hasher/repository. Keep all fixture credentials outside production code.
 - Reuse `tests/test_login_http.py` protected-client/login helpers, `SessionRepository`, and existing Playwright sign-in/edit helpers. No new public account API or frontend permission model.
 
-- [ ] **Step 1: Add integration and browser checks against the real consumers.**
+- [x] **Step 1: Add integration and browser checks against the real consumers.**
   - `test_both_accounts_login_as_permanent_and_can_manage_sources`: real login without Turnstile input; `kind='permanent'`, same workspace, different contexts, `can_manage_sources=True`; each can read source-review options in Manager mode while Non-manager receives the existing denial.
   - `test_reset_revokes_only_selected_admin_and_preserves_shared_records`, parameterized by account: issue both sessions, reset one, verify its session is rejected while the other still reads the same saved provider values.
   - `test_expiry_removes_session_without_deleting_shared_progress`: expire one session and run bounded cleanup; preserve both accounts, the other session, and saved data.
@@ -136,11 +137,11 @@
   - Stream case parameterized over selected account and idle/blocked send: reset that account during actual ASGI work; its producer cancels without publishing late data while the other account's stream remains valid and can complete. Keep pool-size-one coverage to catch held database leases.
   - Browser `test_shared_admin_edits_survive_logout_and_restart_for_both_accounts`: log in as the fixed administrator, save a synthetic checklist edit, log out, sign in as the primary and verify the same saved value/history; restart the app and verify it again as the fixed administrator.
   - In that protected browser workflow, confirm both accounts receive Manager controls/source-review access, while public demo starts independently, cannot see permanent providers, and its logout leaves permanent changes intact.
-- [ ] **Step 2: Run focused consumers and fix any implementation gaps through a failing regression first.** Do not weaken existing session, role or version checks to make tests pass.
+- [x] **Step 2: Run focused consumers and fix any implementation gaps through a failing regression first.** Do not weaken existing session, role or version checks to make tests pass.
   Run: `uv run pytest tests/test_persistent_admin_sessions.py tests/test_workspace_streams.py tests/e2e/test_persistent_admin.py -q`.
-- [ ] **Step 3: Update documentation and guidance to the implemented bounded exception.** Document all three login identities, fixed-name provisioning and username-based recovery, shared-record visibility, demo reset versus permanent persistence, account-specific revocation, and the separate rollout boundary. Replace only affected single-owner wording in AGENTS.md and the database design. Keep broader permanent-user administration deferred and the original proposal untouched.
+- [x] **Step 3: Update documentation and guidance to the implemented bounded exception.** Document all three login identities, fixed-name provisioning and username-based recovery, shared-record visibility, demo reset versus permanent persistence, account-specific revocation, and the separate rollout boundary. Replace only affected single-owner wording in AGENTS.md and the database design. Keep broader permanent-user administration deferred and the original proposal untouched.
 - [ ] **Step 4: Run final local verification.**
   Run `uv run ruff check`, `uv run mypy`, and `uv run pytest` with the existing disposable-database and blocked-real-request guards. Inspect every failure, including unrelated ones, before reporting completion.
-- [ ] **Step 5: Obtain independent read-only review, address findings with meaningful tests, and commit the final changes.** Never merge as an agent.
+- [x] **Step 5: Obtain independent read-only review, address findings with meaningful tests, and commit the final changes.** Never merge as an agent.
 - [ ] **Step 6: Push the feature branch and open the PR.** Cite `docs/proposal.md` and **Demo sessions and permanent owner account** in the Summary; record exact checks in Test plan. Apply the PR-diagram skill to the complete diff, then run `gh pr checks --watch` and report the result.
 - [ ] **Step 7: Prepare the concrete production rollout for separate review.** Verify current schema/account/revision identities without printing credentials, specify the exact migration/image and backup checks, and provide the private terminal provisioning command. Do not apply Neon changes, create a production password, or deploy without that rollout authorization.

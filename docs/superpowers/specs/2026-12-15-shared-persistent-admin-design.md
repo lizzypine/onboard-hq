@@ -2,9 +2,9 @@
 
 ## Intent and status
 
-Target design. The current implementation still permits one permanent account.
-This document does not apply a Neon migration, provision
-credentials, or deploy a revision.
+The bounded account schema and private provisioning are implemented in migration
+`20261215000100` and the application. This document does not establish that Neon
+has been migrated, credentials provisioned, or a revision deployed.
 
 Add the fixed username `demo-persistent-storage` as a second permanent account
 with the same application capabilities as the existing `lizzypine` account.
@@ -74,8 +74,8 @@ deleting it to restore the singleton constraint. Preserve immutable account-kind
 and workspace identities while allowing normal password/version updates.
 
 This proposed target is recorded in **Demo sessions and permanent owner account**
-in `docs/database-design.md`. Until implemented, `db/schema.sql` continues to
-describe the existing singleton schema. Keep `docs/proposal.md` unchanged.
+in `docs/database-design.md`. The generated `db/schema.sql` describes the bounded
+two-account schema. Keep `docs/proposal.md` unchanged.
 
 ## Verification and rollout
 

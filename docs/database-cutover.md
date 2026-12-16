@@ -201,6 +201,46 @@ Sessions expire after eight hours. Expiry denies access immediately; cleanup run
 at startup and every five minutes in bounded batches. `python -m
 app.session_cleanup` performs one explicit batch. Personal password recovery is
 `uv run --env-file .env python -m app.accounts reset-password` in a private
-terminal; it revokes all owner sessions and preserves records. There is no public
+terminal; it revokes all sessions for the selected owner account and preserves records. There is no public
 signup/reset page. Rollback after account creation uses the verified backup and
 write-freeze procedure, never an unguarded schema downgrade.
+
+## Shared persistent administrator cutover
+
+The bounded account migration is `20261215000100_shared_persistent_admin.sql`.
+Code/schema presence does not authorize applying it to Neon or provisioning a
+production credential. Review the exact database and application revision first.
+The account design is
+[`2026-12-15-shared-persistent-admin-design.md`](superpowers/specs/2026-12-15-shared-persistent-admin-design.md).
+
+1. Inspect current migration status and the existing primary account's nonsecret
+   identity/workspace. The primary account must already exist. Confirm the
+   requested second username is not occupied by a conflicting identity. Preserve
+   the primary username, hash, credential version, sessions and saved data.
+2. Verify a private backup and the restore procedure from the existing cutover
+   runbook. Confirm the reviewed application image includes the fixed-name
+   provisioning command and that the migration matches the reviewed source.
+3. After concrete rollout authorization, use the existing direct-connection
+   migration procedure with automatic schema dumping disabled. Apply the reviewed
+   forward migration and verify no pending migrations. Confirm one primary
+   account, one permanent workspace, and unchanged saved record IDs/history.
+4. Deploy the reviewed compatible image using the existing runtime identity and
+   Secret Manager database reference. Do not change unrelated settings,
+   credentials, licensing publications, or the public-demo control generation.
+5. In a trusted interactive terminal configured for the intended database, run
+   `uv run --env-file .env python -m app.accounts create-persistent-admin`.
+   It uses the fixed username `demo-persistent-storage` and reads its own password
+   twice with hidden input. Do not send the password through chat, command-line
+   arguments, logs or committed configuration. Repeat creation must fail without
+   resetting either account; recovery uses the existing username-based
+   `reset-password` command.
+6. Verify separate browser sessions can sign in as both permanent accounts and
+   see the same synthetic records and Manager controls. Save one reviewed change,
+   log out and back in, and confirm the saved result/history remains. Check public
+   demo data stays independent and still resets on logout. AI smoke calls require
+   their own explicit authorization.
+
+Password reset revokes only the selected account's sessions. Neither account's
+logout, expiry or reset deletes permanent records. The down migration refuses
+while the second account exists; do not delete it to force rollback. Account
+removal, database restoration and broader rollback remain separate decisions.
