@@ -74,6 +74,29 @@ or evidence selections.
 - **Public demo login:** The browser completes a Turnstile challenge, and the
   backend verifies it before creating a temporary demo workspace.
 
+## Production settings
+
+The public app runs on Cloud Run service `onboard-hq` in `us-west1`.
+Configuration screenshots supplied on **2026-12-16** show these limits and secret references:
+
+| Setting                  | Configuration shown                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cloud Run scaling        | Automatic scaling; minimum **0**, maximum **3** instances.                                                                                 |
+| Model-key spending limit | The `onboard-hq` key has a **$5.00 cap**, with **$0.0459 spent** at capture time.                                                          |
+| Secret Manager bindings  | `DATABASE_URL` and `LLM_API_TOKEN` reference their matching Secret Manager secrets, both using version `latest`, as environment variables. |
+
+![Cloud Run automatic scaling configuration showing a minimum of 0 and a maximum of 3 instances](docs/production-settings/cloudrun-instances.png)
+
+![onboard-hq model-key dashboard showing a $5.00 spending cap and $0.0459 spent](docs/production-settings/app-llm-key-info.png)
+
+![Cloud Run Secret Manager references showing DATABASE_URL and LLM_API_TOKEN exposed as environment variables using version latest, with no secret values visible](docs/production-settings/cloudrun-secret-manager.png)
+
+The checked-in GitHub Actions workflow runs tests; a passing check alone does not establish automatic deployment. Credentials and connection strings are excluded from this documentand its screenshots.
+
+References: [Cloud Run maximum instances](https://docs.cloud.google.com/run/docs/configuring/max-instances),
+[Secret Manager bindings](https://docs.cloud.google.com/run/docs/configuring/services/secrets),
+and [Cloud Build triggers](https://docs.cloud.google.com/build/docs/automating-builds/create-manage-triggers).
+
 ## Run locally
 
 Install dependencies with `uv sync --locked --dev`. Set these environment variables
