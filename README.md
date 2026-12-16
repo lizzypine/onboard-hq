@@ -401,6 +401,22 @@ keeps its trace in ignored `test-results/`. CI installs Chromium and its system
 dependencies and retains failure traces as an artifact. Focused pure rule tests can
 still run without a database, for example `uv run pytest tests/test_dates.py`.
 
+CI runs browser tests in four parallel jobs, each with its own PostgreSQL service.
+The shard runner distributes sorted browser test files across the jobs and includes
+new files automatically. Tests within each job run sequentially because their
+fixtures reset the same database. The overall `Browser tests` check requires all
+four jobs to pass; failure traces have a separate artifact for each shard.
+To run one group locally with its own temporary database:
+
+```sh
+env -u TEST_DATABASE_URL bash scripts/test.sh uv run python scripts/browser_test_shard.py 1 4 --durations=30
+```
+
+Use shard numbers 1 through 4 in separate terminals to run all four groups in
+parallel. Keep `TEST_DATABASE_URL` unset for these commands so each group owns its
+database. CI timings include repeated setup; use the per-shard duration reports
+to assess the elapsed-time improvement.
+
 ## Licensing knowledge sources
 
 The source foundation adds ten application tables. Disposable PostgreSQL 18 needs pgvector 0.8.7. Install the pinned release with `PG_CONFIG=/opt/homebrew/opt/postgresql@18/bin/pg_config bash scripts/install-pgvector.sh` on Apple Silicon. On other systems point `PG_CONFIG` to the PostgreSQL 18 executable. The installer verifies the source archive checksum before building. CI runs its service on the matching pgvector image.
