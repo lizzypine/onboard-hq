@@ -2,10 +2,12 @@
 
 import os
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 
 import logfire
+from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.trace import get_current_span
 from pydantic_ai.models.instrumented import InstrumentationSettings
 
@@ -19,8 +21,24 @@ from app.telemetry_scrubbing import (
 
 
 @dataclass
+class ExportStatus:
+    successful_batches: int = 0
+    failed_batches: int = 0
+    lock: Lock = field(default_factory=Lock)
+
+    def observe(self, result: SpanExportResult) -> None:
+        with self.lock:
+            if result == SpanExportResult.SUCCESS:
+                self.successful_batches += 1
+            else:
+                self.failed_batches += 1
+
+
+@dataclass
 class EvaluationTelemetry:
     enabled: bool = False
+    status: ExportStatus = field(default_factory=ExportStatus)
+    queue_flushed: bool = False
 
     @property
     def instrumentation(self):
@@ -43,9 +61,21 @@ class EvaluationTelemetry:
             }
 
     def flush(self) -> bool:
-        return (
+        self.queue_flushed = (
             bool(logfire.force_flush(timeout_millis=10000)) if self.enabled else False
         )
+        return (
+            self.queue_flushed
+            and self.status.successful_batches > 0
+            and self.status.failed_batches == 0
+        )
+
+    def export_summary(self) -> dict[str, int | bool]:
+        return {
+            "queue_flushed": self.queue_flushed,
+            "successful_batches": self.status.successful_batches,
+            "failed_batches": self.status.failed_batches,
+        }
 
 
 def configure_evaluation_telemetry(
@@ -57,7 +87,8 @@ def configure_evaluation_telemetry(
     if token is None:
         raise ValueError("Private evaluation Logfire credentials are unavailable.")
     redactor = CredentialRedactor((token,))
-    processor = make_export_processor(token, redactor)
+    status = ExportStatus()
+    processor = make_export_processor(token, redactor, observer=status.observe)
     logfire.configure(
         service_name="onboard-hq-evaluations",
         token=token,
@@ -82,4 +113,4 @@ def configure_evaluation_telemetry(
             exception_callback=omit_exception_payload,
         ),
     )
-    return EvaluationTelemetry(True), redactor
+    return EvaluationTelemetry(True, status), redactor

@@ -21,7 +21,8 @@ from evals.dataset import load_dataset
 from evals.evaluators import DeterministicEvaluator, JudgeEvaluator
 from evals.execution import GenerationResult, generate_case
 from evals.judge import Judgment
-from evals.models import EvaluationModel, ExtractionCase
+from evals.models import DatasetSnapshot, EvaluationModel, ExtractionCase
+from evals.outcomes import assemble_record
 from evals.prompts import JUDGE_RUBRIC, PROMPT_DELTA
 from evals.telemetry import EvaluationTelemetry
 
@@ -97,33 +98,6 @@ def frozen_manifest(
     }
 
 
-def case_record(
-    case: ExtractionCase, generated: GenerationResult, checks, judge
-) -> dict[str, Any]:
-    failed_execution = (
-        generated.status != "completed"
-        or judge is None
-        or judge["status"] != "completed"
-    )
-    judge_passed = bool(
-        judge
-        and judge.get("judgment")
-        and Judgment.model_validate(judge["judgment"]).passed
-    )
-    passed = bool(checks and checks.passed and judge_passed)
-    return {
-        "case_id": case.id,
-        "status": "execution_failed"
-        if failed_execution
-        else ("passed" if passed else "failed"),
-        "generation": generated.model_dump(mode="json"),
-        "judge": judge,
-        "checks": checks.model_dump(mode="json") if checks is not None else None,
-        "deterministic_passed": checks.passed if checks is not None else None,
-        "judge_passed": judge_passed if not failed_execution else None,
-    }
-
-
 async def run_variant(
     config: EvaluationConfig,
     snapshot,
@@ -155,7 +129,7 @@ async def run_variant(
         if telemetry.enabled
         else [],
     )
-    checks = DeterministicEvaluator()
+    checks = DeterministicEvaluator(store, variant)
     judge = JudgeEvaluator(judge_agent, budget, store, variant, telemetry)
     generated_results: dict[str, GenerationResult] = {}
 
@@ -184,22 +158,29 @@ async def run_variant(
         progress=False,
         repeat=1,
     )
-    if report.failures or any(case.evaluator_failures for case in report.cases):
-        raise ValueError(
-            "Evaluation framework failure; inspect retained attempts before further action."
-        )
+    failed_ids = {case.name for case in report.failures} | {
+        case.name for case in report.cases if case.evaluator_failures
+    }
     store.write_json(
         f"framework/{variant}.json",
-        TypeAdapter(type(report)).dump_python(report, mode="json"),
+        {"framework_failure_case_ids": sorted(failed_ids)}
+        if failed_ids
+        else TypeAdapter(type(report)).dump_python(report, mode="json"),
     )
     for case in snapshot.cases:
         store.write_json(
             f"{variant}/{case.id}.json",
-            case_record(
-                case,
-                generated_results[case.id],
+            assemble_record(
+                case.id,
+                generated_results.get(
+                    case.id,
+                    GenerationResult(
+                        status="execution_failed", error_category="framework_failure"
+                    ),
+                ),
                 checks.results.get(case.id),
                 judge.results.get(case.id),
+                framework_failure=case.id in failed_ids,
             ),
         )
 
@@ -210,8 +191,9 @@ async def run_comparison(
     judge_model: Model,
     telemetry: EvaluationTelemetry | None = None,
     redactor: CredentialRedactor | None = None,
+    snapshot: DatasetSnapshot | None = None,
 ) -> Path:
-    snapshot = load_dataset(config.dataset_path)
+    snapshot = (snapshot or load_dataset(config.dataset_path)).model_copy(deep=True)
     prompts = {"baseline": INSTRUCTIONS, "variant": INSTRUCTIONS + "\n" + PROMPT_DELTA}
     active = telemetry or EvaluationTelemetry()
     store = ArtifactStore(config.output_dir, redactor or CredentialRedactor())
@@ -243,6 +225,7 @@ async def run_comparison(
             "completed_at": datetime.now(UTC).isoformat(),
             "reserved_calls": budget.used,
             "telemetry_flush_succeeded": active.flush(),
+            "telemetry_export": active.export_summary(),
             "trace_ingestion_verified": False,
             "artifact_sha256": {
                 str(path.relative_to(store.path)): file_checksum(path)

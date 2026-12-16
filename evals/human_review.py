@@ -40,6 +40,11 @@ def response_hash(generation: dict[str, Any]) -> str:
 
 def prepare_human_review(experiment: Path) -> Path:
     manifest = validate_manifest(experiment)
+    if not (experiment / "completion.json").is_file():
+        raise ValueError("Human review requires finalized evaluation evidence.")
+    eligible = eligible_records(experiment, manifest)
+    if not eligible:
+        raise ValueError("There are no completed responses available for human review.")
     store = ArtifactStore(experiment / "human-review", CredentialRedactor())
     original = read_json(experiment / "dataset.json")
     cases = {case["id"]: case for case in original["cases"]}
@@ -78,6 +83,7 @@ def prepare_human_review(experiment: Path) -> Path:
         "mapping.json",
         {
             "manifest_sha256": checksum((experiment / "manifest.json").read_text()),
+            "evidence_sha256": checksum((experiment / "completion.json").read_text()),
             "responses": mapping,
         },
     )
@@ -91,6 +97,43 @@ def prepare_human_review(experiment: Path) -> Path:
         ),
     )
     return store.path
+
+
+def eligible_records(
+    experiment: Path, manifest: dict[str, Any]
+) -> dict[tuple[str, str], dict[str, Any]]:
+    return {
+        (variant, record["case_id"]): record
+        for variant in ("baseline", "variant")
+        for record in load_records(experiment, manifest, variant)
+        if record.get("generation") and record["generation"]["status"] == "completed"
+    }
+
+
+def validate_review_mapping(
+    experiment: Path, manifest: dict[str, Any], mapping: dict[str, Any]
+) -> None:
+    completion = experiment / "completion.json"
+    if not completion.is_file() or mapping.get("evidence_sha256") != checksum(
+        completion.read_text()
+    ):
+        raise ValueError("Human review does not match finalized evaluation evidence.")
+    eligible = eligible_records(experiment, manifest)
+    targets = [
+        (value["variant"], value["case_id"]) for value in mapping["responses"].values()
+    ]
+    if (
+        not eligible
+        or len(set(targets)) != len(targets)
+        or set(targets) != set(eligible)
+    ):
+        raise ValueError(
+            "Human mapping must cover each eligible response exactly once."
+        )
+    for value in mapping["responses"].values():
+        record = eligible[(value["variant"], value["case_id"])]
+        if response_hash(record["generation"]) != value["response_sha256"]:
+            raise ValueError("Human mapping response evidence has changed.")
 
 
 def parse_human_row(row: dict[str, str]) -> tuple[bool, bool | None]:
@@ -120,6 +163,7 @@ def compare_human_labels(
         (experiment / "manifest.json").read_text()
     ):
         raise ValueError("Human review belongs to a different frozen comparison.")
+    validate_review_mapping(experiment, manifest, mapping)
     records = {
         (variant, record["case_id"]): record
         for variant in ("baseline", "variant")
@@ -197,6 +241,10 @@ def save_human_comparison(experiment: Path, labels: Path, reviewer: str) -> Path
         filename,
         {
             "manifest_sha256": checksum((experiment / "manifest.json").read_text()),
+            "evidence_sha256": checksum((experiment / "completion.json").read_text()),
+            "mapping_sha256": checksum(
+                (experiment / "human-review/mapping.json").read_text()
+            ),
             "labels_sha256": checksum(label_text),
             "labels_copy": labels_copy,
             "comparison": result.model_dump(mode="json"),

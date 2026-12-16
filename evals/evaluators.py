@@ -16,6 +16,7 @@ from evals.execution import (
     GenerationResult,
     captured_metadata,
     error_category,
+    require_complete_response,
     result_metadata,
 )
 from evals.judge import Judgment, judge_case
@@ -23,8 +24,9 @@ from evals.models import ExtractionCase
 
 
 class DeterministicEvaluator(Evaluator[ExtractionCase, GenerationResult]):
-    def __init__(self) -> None:
+    def __init__(self, store: ArtifactStore, variant: str) -> None:
         self.results: dict[str, CheckResult] = {}
+        self.store, self.variant = store, variant
 
     def evaluate(self, ctx: EvaluatorContext[ExtractionCase, GenerationResult]):
         if ctx.output.raw is None or ctx.output.normalized is None:
@@ -33,6 +35,10 @@ class DeterministicEvaluator(Evaluator[ExtractionCase, GenerationResult]):
             }
         result = check_extraction(ctx.inputs, ctx.output.raw, ctx.output.normalized)
         self.results[ctx.inputs.id] = result
+        self.store.write_json(
+            f"attempts/{self.variant}/{ctx.inputs.id}/checks.json",
+            result.model_dump(mode="json"),
+        )
         return {
             "deterministic_passed": EvaluationReason(
                 result.passed, "; ".join(result.reasons) or "All bounded checks passed."
@@ -98,6 +104,7 @@ class JudgeEvaluator(Evaluator[ExtractionCase, GenerationResult]):
                     result = await judge_case(
                         case, generated.raw, generated.normalized, self.agent
                     )
+                    require_complete_response(result)
             return {
                 "status": "completed",
                 "judgment": result.output.model_dump(mode="json"),
@@ -111,3 +118,7 @@ class JudgeEvaluator(Evaluator[ExtractionCase, GenerationResult]):
                 **captured_metadata(captured),
                 "duration_seconds": monotonic() - started,
             }
+        except BaseException as error:
+            if not isinstance(error, Exception):
+                self.budget.halt()
+            raise

@@ -6,7 +6,10 @@ from typing import Any
 
 from app.telemetry_scrubbing import CredentialRedactor
 from evals.artifacts import ArtifactStore, checksum, file_checksum
+from evals.checks import CheckResult
+from evals.execution import GenerationResult
 from evals.models import EvaluationModel
+from evals.outcomes import assemble_record
 
 
 class VariantSummary(EvaluationModel):
@@ -74,6 +77,12 @@ def load_records(
 ) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     calls = [read_json(path) for path in (experiment / "calls").glob("*.json")]
+    framework_path = experiment / "framework" / f"{variant}.json"
+    framework_failures = (
+        set(read_json(framework_path).get("framework_failure_case_ids", []))
+        if framework_path.is_file()
+        else set()
+    )
     for case_id in manifest["case_ids"]:
         path = experiment / variant / f"{case_id}.json"
         if path.is_file():
@@ -82,6 +91,7 @@ def load_records(
                 "passed",
                 "failed",
                 "execution_failed",
+                "not_run",
             }:
                 raise ValueError("Case result identity/status mismatch.")
         else:
@@ -90,14 +100,32 @@ def load_records(
                 for call in calls
             )
             receipt = experiment / "attempts" / variant / case_id / "generation.json"
-            record = {
-                "case_id": case_id,
-                "status": "execution_failed" if attempted else "not_run",
-                "generation": read_json(receipt) if receipt.is_file() else None,
-                "judge": None,
-                "deterministic_passed": None,
-                "judge_passed": None,
-            }
+            checks_path = receipt.parent / "checks.json"
+            judge_path = receipt.parent / "judge.json"
+            if receipt.is_file():
+                generated = GenerationResult.model_validate(read_json(receipt))
+                checks = (
+                    CheckResult.model_validate(read_json(checks_path))
+                    if checks_path.is_file()
+                    else None
+                )
+                judge = read_json(judge_path) if judge_path.is_file() else None
+                record = assemble_record(
+                    case_id,
+                    generated,
+                    checks,
+                    judge,
+                    framework_failure=case_id in framework_failures,
+                )
+            else:
+                record = {
+                    "case_id": case_id,
+                    "status": "execution_failed" if attempted else "not_run",
+                    "generation": None,
+                    "judge": None,
+                    "deterministic_passed": None,
+                    "judge_passed": None,
+                }
         records.append(record)
     return records
 
@@ -141,6 +169,22 @@ def build_report(experiment: Path) -> ComparisonReport:
             (experiment / "manifest.json").read_text()
         ):
             raise ValueError("Human result comparison identity mismatch.")
+        if human.get("evidence_sha256") != checksum(
+            (experiment / "completion.json").read_text()
+        ) or human.get("mapping_sha256") != checksum(
+            (experiment / "human-review/mapping.json").read_text()
+        ):
+            raise ValueError("Human result finalized evidence mismatch.")
+        from evals.human_review import eligible_records
+
+        eligible_count = len(eligible_records(experiment, manifest))
+        compared_count = (
+            human["comparison"]["reviewed"]
+            + human["comparison"]["pending"]
+            + human["comparison"].get("unpaired", 0)
+        )
+        if not eligible_count or compared_count != eligible_count:
+            raise ValueError("Human result does not cover the finalized response set.")
         if human["comparison"]["pending"] == 0:
             human_status = "complete"
         elif human["comparison"]["reviewed"] or human["comparison"].get("unpaired"):

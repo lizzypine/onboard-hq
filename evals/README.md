@@ -138,6 +138,23 @@ Verify ingestion separately: a successful flush alone is insufficient.
 
 ## Explicit extraction commands
 
+The live profile pins the exact version-1 dataset checksum and ordered case IDs,
+including its blocked case, plus `gpt-6-luna` and the approved settings. It rejects
+gateway URLs with userinfo, query parameters or fragments before live setup and
+omits provider URL metadata from saved messages. Live retention must resolve
+under the primary checkout's `.superpowers/evaluations/`; tracked/disposable
+destinations are rejected. Offline validation and injected test models remain
+configurable. The validated in-memory snapshot is the one actually evaluated.
+
+Length-terminated responses are execution failures even if their structured
+arguments look complete. Each evaluator saves an independent receipt, so offline
+reporting recovers completed grades after interruption without model replay.
+An unexpected evaluator failure affects its own case and retains no native error
+body. Human sheets require finalized evidence and exact, nonempty response coverage.
+Exporter outcomes are observed separately from SDK queue draining; export failure
+produces a nonzero CLI exit with retained model results. Never repeat generation
+to repair telemetry export.
+
 Run from the updated primary checkout. For a feature worktree, pass absolute
 paths to the primary checkout's `.env`, private credentials and output directory;
 do not copy secrets into the worktree. Offline commands omit `--env-file` and

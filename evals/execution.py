@@ -49,7 +49,33 @@ EXECUTION_ERRORS = (
 )
 
 
+class TruncatedOutput(ValueError):
+    pass
+
+
+def require_complete_response(result: AgentRunResult[Any]) -> None:
+    if any(
+        isinstance(message, ModelResponse) and message.finish_reason == "length"
+        for message in result.all_messages()
+    ):
+        raise TruncatedOutput("Length-terminated output cannot be graded.")
+
+
+def omit_provider_urls(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            name: omit_provider_urls(item)
+            for name, item in value.items()
+            if name != "provider_url"
+        }
+    if isinstance(value, list):
+        return [omit_provider_urls(item) for item in value]
+    return value
+
+
 def error_category(error: Exception) -> str:
+    if isinstance(error, TruncatedOutput):
+        return "truncated_model_output"
     if isinstance(error, CallBudgetExceeded):
         return "call_budget_exhausted"
     if isinstance(error, (TimeoutError, asyncio.CancelledError)):
@@ -64,7 +90,7 @@ def error_category(error: Exception) -> str:
 def result_metadata(result: AgentRunResult[Any]) -> dict[str, Any]:
     return {
         "usage": to_jsonable_python(asdict(result.usage)),
-        "messages": json.loads(result.all_messages_json()),
+        "messages": omit_provider_urls(json.loads(result.all_messages_json())),
         "response_model": result.response.model_name,
     }
 
@@ -72,7 +98,9 @@ def result_metadata(result: AgentRunResult[Any]) -> dict[str, Any]:
 def captured_metadata(messages: list[ModelMessage]) -> dict[str, Any]:
     responses = [message for message in messages if isinstance(message, ModelResponse)]
     return {
-        "messages": ModelMessagesTypeAdapter.dump_python(messages, mode="json"),
+        "messages": omit_provider_urls(
+            ModelMessagesTypeAdapter.dump_python(messages, mode="json")
+        ),
         "usage": {
             **to_jsonable_python(asdict(responses[-1].usage)),
             "requests": len(responses),
@@ -103,6 +131,7 @@ async def generate_case(
                     timeout=60,
                 )
                 metadata = result_metadata(result)
+                require_complete_response(result)
                 normalized = normalize_update(case.request, result.output)
         return GenerationResult(
             status="completed",
@@ -123,3 +152,7 @@ async def generate_case(
             response_model=metadata["response_model"],
             duration_seconds=monotonic() - started,
         )
+    except BaseException as error:
+        if not isinstance(error, Exception):
+            budget.halt()
+        raise
