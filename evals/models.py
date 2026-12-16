@@ -43,3 +43,4 @@ class DatasetSnapshot(EvaluationModel):
     sha256: str
     cases: list[ExtractionCase]
     blocked_ids: list[str]
+    source_text: str

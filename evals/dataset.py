@@ -62,6 +62,7 @@ def load_dataset(path: Path) -> DatasetSnapshot:
         sha256=hashlib.sha256(content).hexdigest(),
         cases=cases,
         blocked_ids=blocked,
+        source_text=content.decode(),
     )
 
 

@@ -1,0 +1,110 @@
+"""Explicit offline checks and authorized, bounded synthetic live evaluations."""
+
+import argparse
+import asyncio
+import json
+import subprocess
+from pathlib import Path
+
+from app.generation import configured_chat_model
+from evals.dataset import load_dataset
+from evals.runner import EvaluationConfig, run_comparison
+from evals.telemetry import configure_evaluation_telemetry
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def require_clean_sources() -> None:
+    sources = ["app", "evals", "pyproject.toml", "uv.lock"]
+    dirty = subprocess.run(
+        ["git", "diff", "--quiet", "HEAD", "--", *sources], cwd=ROOT, check=False
+    )
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "--", *sources],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    if dirty.returncode or untracked.stdout.strip():
+        raise ValueError("Commit evaluation sources before live generation.")
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(description=__doc__)
+    sub = result.add_subparsers(dest="operation", required=True)
+    validate = sub.add_parser("validate")
+    validate.add_argument(
+        "--dataset", type=Path, default=ROOT / "evals/extraction.json"
+    )
+    preflight = sub.add_parser("trace-preflight")
+    preflight.add_argument("--credentials", type=Path, required=True)
+    preflight.add_argument("--experiment", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--dataset", type=Path, default=ROOT / "evals/extraction.json")
+    run.add_argument("--output", type=Path, required=True)
+    run.add_argument("--credentials", type=Path, required=True)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        if args.operation == "validate":
+            snapshot = load_dataset(args.dataset)
+            print(
+                json.dumps(
+                    {
+                        "selected": len(snapshot.cases),
+                        "blocked": snapshot.blocked_ids,
+                        "dataset_sha256": snapshot.sha256,
+                    }
+                )
+            )
+            return 0
+        if args.operation == "trace-preflight":
+            telemetry, _ = configure_evaluation_telemetry(args.credentials)
+            with telemetry.span(
+                "Synthetic evaluation preflight",
+                experiment_id=args.experiment,
+                synthetic=True,
+            ) as trace:
+                pass
+            flushed = telemetry.flush()
+            print(
+                json.dumps(
+                    {
+                        "trace": trace,
+                        "flush_succeeded": flushed,
+                        "ingestion_verified": False,
+                    }
+                )
+            )
+            return 0 if flushed else 1
+        require_clean_sources()
+        load_dataset(args.dataset)
+        if args.output.exists():
+            raise FileExistsError
+        model, settings = configured_chat_model(max_retries=0)
+        judge_model, _ = configured_chat_model(max_retries=0)
+        telemetry, redactor = configure_evaluation_telemetry(args.credentials)
+        config = EvaluationConfig(
+            dataset_path=args.dataset,
+            output_dir=args.output,
+            model_name=model.model_name,
+            settings={**(settings or {}), "max_tokens": 2048, "timeout": 60},
+        )
+        path = asyncio.run(
+            run_comparison(config, model, judge_model, telemetry, redactor)
+        )
+        print(f"Evaluation artifacts retained: {path}")
+        return 0
+    except (ValueError, OSError, RuntimeError):
+        print(
+            "Evaluation operation failed. Check configuration, committed sources, and retained artifacts; no automatic retry."
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
