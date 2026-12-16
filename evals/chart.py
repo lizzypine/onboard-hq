@@ -18,7 +18,8 @@ def comparison_chart(report: "ComparisonReport") -> bytes:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    figure, axis = plt.subplots(figsize=(8, 4.5), layout="constrained")
+    figure, axis = plt.subplots(figsize=(8, 4.5))
+    figure.subplots_adjust(left=0.12, right=0.98, bottom=0.22, top=0.88)
     try:
         labels = ["Deterministic", "LLM judge", "Combined"]
         colors = {"baseline": "#2f6b4f", "variant": "#be8940"}
