@@ -51,10 +51,16 @@ above its header, with account identity and **Log out** at the top right.
 Keep the existing `DEMO_PASSWORD`; passwords are compared exactly, including
 significant surrounding whitespace. Each independent demo browser gets its own
 fresh Dr. Kekoa Ejemplo checklist. Tabs in the same browser share the session.
-The demo banner explains that logout removes changes. Demo logout deletes that
-workspace, including additions, history, comments and custom choices. Abandoned
-demo sessions expire after eight hours; bounded cleanup runs at startup and every
-five minutes. Expired sessions cannot access data while awaiting deletion.
+
+**Demo work is temporary.** Changes are saved in PostgreSQL and survive page
+reloads and application restarts while the eight-hour demo session remains valid.
+Logging out deletes the demo workspace, including added providers, checklist
+changes, updates, review history, comments and custom choices. Session expiry
+ends access and schedules the workspace for deletion; bounded cleanup runs at
+startup and every five minutes. Signing in again starts a fresh sample workspace
+and does not recover the previous demo work. The dashboard banner explains this
+temporary lifetime. The personal account's saved records survive logout and
+session expiry.
 
 Set `APP_ORIGIN` to the exact public HTTPS origin and `APP_ENV=production`
 (the Docker default). Cookies are Secure, HttpOnly and SameSite=Lax, with a fixed

@@ -137,6 +137,21 @@ BEGIN RAISE EXCEPTION 'Retained knowledge evidence is immutable'; END $$;
 
 
 --
+-- Name: preserve_account_kind(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preserve_account_kind() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.account_kind IS DISTINCT FROM OLD.account_kind THEN
+        RAISE EXCEPTION 'Account kind is immutable.' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
 -- Name: preserve_auth_identity(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -978,16 +993,17 @@ ALTER TABLE public.knowledge_versions ALTER COLUMN id ADD GENERATED ALWAYS AS ID
 
 CREATE TABLE public.owner_accounts (
     id integer NOT NULL,
-    singleton boolean DEFAULT true NOT NULL,
     username text NOT NULL,
     password_hash text NOT NULL,
     credential_version integer DEFAULT 1 NOT NULL,
     workspace_id integer NOT NULL,
     workspace_kind text DEFAULT 'permanent'::text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    account_kind text DEFAULT 'primary'::text NOT NULL,
     CONSTRAINT owner_accounts_credential_version_check CHECK ((credential_version > 0)),
+    CONSTRAINT owner_accounts_kind_check CHECK ((account_kind = ANY (ARRAY['primary'::text, 'persistent_demo_admin'::text]))),
+    CONSTRAINT owner_accounts_named_admin_check CHECK (((account_kind = 'persistent_demo_admin'::text) = (username = 'demo-persistent-storage'::text))),
     CONSTRAINT owner_accounts_password_hash_check CHECK ((btrim(password_hash) <> ''::text)),
-    CONSTRAINT owner_accounts_singleton_check CHECK (singleton),
     CONSTRAINT owner_accounts_username_check CHECK (((username ~ '^[a-z0-9._-]{3,64}$'::text) AND (username <> 'demo'::text))),
     CONSTRAINT owner_accounts_workspace_kind_check CHECK ((workspace_kind = 'permanent'::text))
 );
@@ -997,7 +1013,7 @@ CREATE TABLE public.owner_accounts (
 -- Name: TABLE owner_accounts; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.owner_accounts IS 'Privately provisioned singleton account with an encoded password hash.';
+COMMENT ON TABLE public.owner_accounts IS 'Privately provisioned primary and fixed persistent-demo administrator sharing one permanent workspace.';
 
 
 --
@@ -2081,19 +2097,19 @@ ALTER TABLE ONLY public.owner_accounts
 
 
 --
+-- Name: owner_accounts owner_accounts_kind_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_accounts
+    ADD CONSTRAINT owner_accounts_kind_key UNIQUE (account_kind);
+
+
+--
 -- Name: owner_accounts owner_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.owner_accounts
     ADD CONSTRAINT owner_accounts_pkey PRIMARY KEY (id);
-
-
---
--- Name: owner_accounts owner_accounts_singleton_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.owner_accounts
-    ADD CONSTRAINT owner_accounts_singleton_key UNIQUE (singleton);
 
 
 --
@@ -3107,6 +3123,13 @@ CREATE TRIGGER immutable_spaces BEFORE DELETE OR UPDATE ON public.embedding_spac
 
 
 --
+-- Name: owner_accounts preserve_account_kind; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preserve_account_kind BEFORE UPDATE ON public.owner_accounts FOR EACH ROW EXECUTE FUNCTION public.preserve_account_kind();
+
+
+--
 -- Name: auth_sessions preserve_auth_identity; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3927,4 +3950,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261130000100'),
     ('20261130000200'),
     ('20261212000100'),
-    ('20261213000100');
+    ('20261213000100'),
+    ('20261215000100');

@@ -1010,6 +1010,22 @@ Forward dbmate migrations, upgrade/backup rehearsals, isolation tests and deleti
 races run only on disposable PostgreSQL. Live availability depends on the explicit
 coordinated cutover; the generated snapshot is not evidence of Neon migration.
 
+### Proposed second permanent administrator
+
+The [shared persistent administrator design](superpowers/specs/2026-12-15-shared-persistent-admin-design.md)
+proposes one bounded additional account, `demo-persistent-storage`, sharing the
+existing permanent workspace with the primary account and retaining the same
+application capabilities. This is not yet implemented in `db/schema.sql`.
+
+Replace the singleton account bound with two unique immutable account kinds,
+`primary` and `persistent_demo_admin`; only the second kind may use the fixed new
+username, and it must use that name. Preserve the existing primary account,
+workspace, saved records and sessions. Keep separate password hashes, credential
+versions and account-scoped session revocation. Neither logout nor expiry deletes
+the shared permanent data. Temporary public demo deletion remains unchanged.
+Migration, real-account creation and deployment require their separate concrete
+rollout review. Additional accounts beyond these two remain outside the target.
+
 ## Public demo abuse protection
 
 The [public demo abuse design](superpowers/specs/2026-12-13-public-demo-abuse-design.md)
