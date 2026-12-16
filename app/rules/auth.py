@@ -4,6 +4,8 @@ import re
 
 from app.auth_models import WorkspaceAccess
 
+PERSISTENT_ADMIN_USERNAME = "demo-persistent-storage"
+
 
 class AuthenticationRequired(ValueError):
     """The cookie does not identify a current authenticated session."""
@@ -36,6 +38,13 @@ def validate_owner_password(value: str) -> str:
     if not 15 <= len(value) <= 128:
         raise ValueError("Use a password containing 15–128 characters.")
     return value
+
+
+def normalize_primary_username(value: str) -> str:
+    username = normalize_owner_username(value)
+    if username == PERSISTENT_ADMIN_USERNAME:
+        raise ValueError("This username is reserved for the persistent administrator.")
+    return username
 
 
 def require_owner(access: WorkspaceAccess) -> None:

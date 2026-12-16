@@ -76,18 +76,18 @@
 - `OwnerAccountRepository.create_persistent_admin(encoded_hash: str) -> StoredOwner`: fixed name/kind; requires the primary and uses its existing workspace.
 - Existing `StoredOwner`, `OWNER_COLUMNS` and session/access contracts need no new public fields; kind is a repository/schema provisioning boundary.
 
-- [ ] **Step 1: Write provisioning tests using real isolated PostgreSQL.**
+- [x] **Step 1: Write provisioning tests using real isolated PostgreSQL.**
   - `test_persistent_administrator_requires_primary`: creation raises `ValueError` with no inserted account when primary is absent.
   - `test_fixed_administrator_shares_primary_workspace_without_resetting_data`: create the primary, retain provider/checklist values, provision the second account, and assert distinct account IDs/hashes but equal workspace IDs and unchanged saved state.
   - `test_primary_creation_cannot_claim_reserved_admin_name`: reject the reserved username through `create`; generic login/reset normalization still accepts it.
   - `test_duplicate_and_concurrent_admin_creation_preserve_existing_credentials`: serial and concurrent retries return errors rather than replacing a hash/version; exactly one second account exists.
   - `test_second_arbitrary_primary_is_still_rejected`: preserve the current primary-account bound after the named second account exists.
-- [ ] **Step 2: Run this file to observe failures for the absent method/rule.**
+- [x] **Step 2: Run this file to observe failures for the absent method/rule.**
   Run: `uv run pytest tests/test_persistent_admin_accounts.py -q`.
-- [ ] **Step 3: Implement the pure reserved-name creation rule and repository operation.** Both creation methods acquire the existing advisory transaction lock `(11003,1)`. Query the primary by kind, bind the new account to its immutable workspace, and reject duplicates. Keep reset keyed by normalized username and session deletion keyed by account ID.
-- [ ] **Step 4: Run new provisioning tests and existing owner-account tests.**
+- [x] **Step 3: Implement the pure reserved-name creation rule and repository operation.** Both creation methods acquire the existing advisory transaction lock `(11003,1)`. Query the primary by kind, bind the new account to its immutable workspace, and reject duplicates. Keep reset keyed by normalized username and session deletion keyed by account ID.
+- [x] **Step 4: Run new provisioning tests and existing owner-account tests.**
   Run: `uv run pytest tests/test_persistent_admin_accounts.py tests/test_owner_accounts.py -q`.
-- [ ] **Step 5: Run required checks, then commit provisioning and its tests.**
+- [x] **Step 5: Run required checks, then commit provisioning and its tests.**
 
 ### Task 3: Fixed-name hidden-terminal CLI
 
