@@ -3,6 +3,77 @@
 A synthetic provider-onboarding prototype with saved checklists, model suggestions,
 and manager review, built with FastAPI, Pydantic AI, and Neon PostgreSQL.
 
+**Live app:** [Open Onboard HQ](https://onboard-hq-338091546888.us-west1.run.app/)
+
+Public demo login
+username: demo
+password: Cobalt-Panda-Cactus-4578
+
+Public demo changes are temporary and reset on logout or session expiry.
+
+Message Lizzy for access to the shared persistent workspace, where saved changes remain between login sessions.
+
+## Presentation
+
+- [Presentation slides (PDF)](docs/presentation.pdf)
+- [Demo recording](https://drive.google.com/file/d/1u0hHnltF8LNsiPtsUIHRMGoa4PZDADjH/view?usp=sharing)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser["Browser<br/>HTML, CSS, JavaScript"]
+
+    subgraph cloudrun["Google Cloud Run - Docker container"]
+        api["FastAPI + Pydantic validation<br/>Sign-in, checklists, manager review"]
+        agents["Pydantic AI agents<br/>Extract updates and answer questions"]
+        retrieval["Ask AI retrieval<br/>Keyword and vector search"]
+    end
+
+    neon[("Neon PostgreSQL + pgvector<br/>Providers and checklists<br/>Updates, suggestions and reviews<br/>Reviewed sources and embeddings")]
+    gateway["Model API gateway<br/>Chat generation and embeddings"]
+    secrets["Google Secret Manager"]
+    logfire["Logfire"]
+    turnstile["Cloudflare Turnstile"]
+
+    browser <-->|HTTPS requests and responses| api
+    api <-->|Scoped reads and saved records| neon
+    api <-->|Provider context and structured results| agents
+    api -->|Licensing questions| retrieval
+    retrieval <-->|Query embeddings| gateway
+    retrieval <-->|Source passages and vector search| neon
+    retrieval -->|Selected licensing evidence| agents
+    agents <-->|Structured model requests and responses| gateway
+    secrets -.->|Cloud Run injects configured secrets| api
+    agents -.->|Ask AI traces when enabled| logfire
+    browser -.->|Demo login challenge| turnstile
+    api -.->|Verify demo challenge| turnstile
+
+    classDef app fill:#e8f3eb,stroke:#2f6b4f,color:#153b28;
+    classDef data fill:#fff4db,stroke:#9a7532,color:#4b3710;
+    class api,agents,retrieval app;
+    class neon data;
+```
+
+The boxes inside Cloud Run are components of the same backend application.
+Cloud Run supplies configured Secret Manager values as environment variables.
+Model generation and embedding requests use the same configured API gateway;
+embedding calls are handled by a separate adapter from the Pydantic AI agents.
+Python coordinates database access and writes; agents return structured proposals
+or evidence selections.
+
+- **Staff update:** FastAPI loads the selected provider's assigned checklist,
+  then asks the extraction agent for structured suggestions. The original update
+  and suggestions are saved for review. A Manager approves or corrects each
+  suggestion before it changes checklist statuses or dates.
+- **Ask AI:** The backend captures saved provider progress. Licensing questions
+  also use query embeddings and keyword/vector retrieval over Manager-published
+  sources in Neon. Agents select evidence; Python validates the result and builds
+  exact citations before returning the answer. Questions and answers are temporary
+  in the browser; enabled Logfire tracing retains its own copies.
+- **Public demo login:** The browser completes a Turnstile challenge, and the
+  backend verifies it before creating a temporary demo workspace.
+
 ## Run locally
 
 Install dependencies with `uv sync --locked --dev`. Set these environment variables
@@ -187,10 +258,13 @@ those quotes. See the [excerpt-selection design](docs/superpowers/specs/2026-12-
 ## Diagnosing Ask AI failures
 
 For answer-quality evaluation, see the separate [evaluation set](evals/README.md).
-It maps the proposal examples and licensing questions to explicit rubrics and
-fictional contexts. It is draft and unrun; passing pytest does not establish live
-model accuracy. Live runs and costs require separate authorization and an isolated
-evaluation environment, with the existing automated-test request guards retained.
+The extraction benchmark has completed baseline and prompt-variant runs over the
+same 15 synthetic cases, with deterministic checks, an LLM judge, and human review
+of all 30 outputs. See [evaluation results](docs/EVALUATIONS.md) for settings,
+scores, comparisons, failures, and lessons learned. The licensing and unified
+onboarding datasets remain draft and unrun. Live evaluation calls stay separate
+from pytest and CI; future live experiments require explicit scope and call-budget
+authorization. Passing pytest does not establish live model accuracy.
 
 Server warnings retain the stage/category and add `error`, `cause`, `http_status`,
 `sqlstate`, and an allowlisted `reason`. For retrieval, HTTP 401/403 points to

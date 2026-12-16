@@ -7,6 +7,55 @@ Lizzy Pine
 
 A web app that helps community health center staff track new healthcare providers' onboarding tasks, update their progress, and see if they're on track for their first day of work.
 
+## Implemented Application
+
+Onboard HQ is a deployed prototype using synthetic provider records and
+administrative updates. This section describes the delivered app; references
+below to the first model-connected feature describe an earlier implementation
+stage. The original problem, sample inputs, acceptance scenarios, and
+incomplete-date policy are retained.
+
+The browser interface uses HTML, CSS, and JavaScript, with a Python FastAPI
+backend packaged in Docker for Google Cloud Run. Pydantic validates request,
+response, and structured model data. Neon PostgreSQL stores linked providers,
+assigned checklists, original updates, suggestions, review decisions, comments,
+and immutable edit history. Configured provider-type templates initialize each
+provider's independent checklist. Managers can create fictional providers,
+include provider-only checklist additions during creation, and archive or
+restore providers without deleting their saved history.
+
+For a staff update, the backend loads the selected provider's saved checklist
+before calling the Pydantic AI extraction agent through the configured model
+gateway. Original updates and proposed changes are retained for review. A
+Manager can approve, correct, or reject suggestions independently, or explicitly
+save a manual checklist edit. Python enforces scope, date resolution, review
+authorization, retry identity, and version checks; the model does not apply
+checklist changes. Monitoring derives completion and deadline warnings from
+saved values using the Hawaii calendar date.
+
+Ask AI also answers questions about captured saved onboarding progress and
+Manager-published licensing guidance. Licensing retrieval combines keyword
+search with embeddings stored in pgvector in the same Neon database. Python
+validates selected evidence and assembles exact citations before returning an
+answer. New questions and answers are temporary in the browser; enabled Logfire
+tracing retains its own diagnostic copies. Source originals, reviewed versions,
+passages, and embeddings remain stored separately from question views.
+
+Workspace sign-in supports temporary demo sessions and, when provisioned, two
+permanent administrators sharing one saved workspace. Demo work survives reloads
+during a valid session and resets on logout or expiry; permanent records remain
+between login sessions. Both use a clearly labeled simulated Manager/Non-manager
+switch, which is not real staff-role authorization. Google Secret Manager
+supplies configured production secrets through Cloud Run environment variables.
+
+The [README](../README.md) links to the live app, recorded demo, slides, and
+current architecture diagram. Automated tests use TestModel with real model
+requests disabled and isolated local PostgreSQL. The separate
+[evaluation report](EVALUATIONS.md) records the Pydantic Evals baseline and
+prompt-only comparison over the same 15 synthetic cases, deterministic checks,
+LLM-judge scores, human judgments, Logfire links, and comparison chart. Detailed
+implemented database decisions remain in [database-design.md](database-design.md).
+
 ## Intended User and Problem
 
 The intended users are community health center managers and administrative staff involved in onboarding new employees.
@@ -165,7 +214,7 @@ Use Neon PostgreSQL for application persistence, configured through `DATABASE_UR
 
 The first model-connected feature excludes saved records and resets temporary confirmations on refresh. The persistence and manager-review slice retains provider/checklist records, original updates and context, suggestions, and decisions across refreshes and restarts. A forward-only migration and an explicit idempotent synthetic seed establish the initial records; they do not run automatically at app startup.
 
-Keep table-creation migrations in `db/migrations/` and the explicit synthetic seed in `db/seed.py`, runnable with `uv run --env-file .env python -m db.seed`. Seed the established fictional Dentist, provider, templates, and checklist into an empty migrated database; repeating the seed preserves saved progress and existing checklist snapshots. The first reusable query lives in `db/queries.py` as `fetch_provider`, which reads one provider and its own requirements by UUID. Production repositories use this same parameterized query, and `tests/test_queries.py` verifies it against isolated PostgreSQL. Keep credentials blank in `.env.example` and include the non-secret default `DBMATE_NO_DUMP_SCHEMA=true` to disable automatic schema dumping.
+Keep table-creation migrations in `db/migrations/` and the explicit synthetic seed in `db/seed.py`, runnable with `uv run --env-file .env python -m db.seed`. Seed the established fictional Dentist, provider, templates, and checklist into an empty migrated database; repeating the seed preserves saved progress and existing checklist snapshots. The first reusable query lives in `db/queries.py` as `fetch_provider`, which reads one provider and its own requirements by integer ID. Production repositories use this same parameterized query, and `tests/test_queries.py` verifies it against isolated PostgreSQL. Keep credentials blank in `.env.example` and include the non-secret default `DBMATE_NO_DUMP_SCHEMA=true` to disable automatic schema dumping.
 
 ## Searchable Text
 
@@ -205,11 +254,23 @@ Input: "Everything looks good. We should be okay for November 1."
 
 This is a failure case because no specific requirement is identified, the application should report insufficient information and leave existing statuses unchanged.
 
+[Automated failure-case test](../tests/test_saved_updates.py#L214): the exact input
+above produces no suggestions and leaves the saved checklist and proposed start
+date unchanged.
+
 ## Three Acceptance Criteria
 
-1. **Successful extraction and approval:** Given an outstanding Hawaii dental license, when the user enters "We received his Hawaii dental license," then the application proposes Received and applies it only after approval.
-2. **Multiple requirements:** Given drug-screening and credentialing requirements, when the user enters "Drug screen scheduled for October 22 and credentialing submitted," then the application proposes two independently reviewable changes.
-3. **Ambiguous input:** Given an update without a specific requirement status, when the user enters "Everything looks good," then the application reports insufficient information and preserves existing statuses.
+1. **Successful extraction and approval:** Given an outstanding Hawaii dental license, when the user enters "We received his Hawaii dental license," then the application proposes Received and applies it only after approval. Tests: [save suggestions without changing the checklist](../tests/test_saved_updates.py#L40), [apply changes only after Manager approval](../tests/test_reviews.py#L45).
+2. **Multiple requirements:** Given drug-screening and credentialing requirements, when the user enters "Drug screen scheduled for October 22 and credentialing submitted," then the application proposes two independently reviewable changes. Test: [independent review decisions for multiple suggestions](../tests/e2e/test_review_workflow.py#L89).
+3. **Ambiguous input:** Given an update without a specific requirement status, when the user enters "Everything looks good," then the application reports insufficient information and preserves existing statuses. Test: [ambiguous updates preserve the saved checklist](../tests/test_saved_updates.py#L214).
+
+These automated tests use controlled TestModel output to check application
+behavior. The approval and independent-review tests use equivalent checklist
+scenarios with different example messages. The exact three proposal inputs and
+their semantic expectations are also retained as `update-acceptance-license`,
+`update-acceptance-multiple`, and `update-acceptance-vague` in the
+[extraction evaluation dataset](../evals/extraction.json); their live results are
+reported separately in [EVALUATIONS.md](EVALUATIONS.md).
 
 ## Testing Strategy
 

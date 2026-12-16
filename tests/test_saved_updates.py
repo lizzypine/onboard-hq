@@ -202,3 +202,48 @@ def test_failed_suggestion_insert_rolls_back_candidates_and_leaves_unfinished_up
         with psycopg.connect(url) as conn:
             conn.execute("DROP TRIGGER onboard_test_fail ON suggestions")
             conn.execute("DROP FUNCTION onboard_test_block_suggestion()")
+
+
+@pytest.mark.parametrize(
+    "update_text",
+    [
+        "Everything looks good.",
+        "Everything looks good. We should be okay for November 1.",
+    ],
+)
+def test_ambiguous_update_preserves_saved_checklist(
+    client, seeded_provider, extraction_model, update_text
+):
+    extraction_model.custom_output_args = {"suggestions": [], "ambiguities": []}
+    drug_id = next(
+        row.id for row in seeded_provider.requirements if row.name == "Drug screening"
+    )
+    with psycopg.connect(configured_test_url()) as conn:
+        conn.execute(
+            "UPDATE requirements SET scheduled_date=%s,deadline=%s WHERE id=%s",
+            ("2026-11-18", "2026-11-20", drug_id),
+        )
+    provider_path = f"/providers/{seeded_provider.id}"
+    before_response = client.get(provider_path)
+    assert before_response.status_code == 200
+    before = before_response.json()
+
+    response = client.post(
+        "/updates/analyze",
+        json={
+            "provider_id": seeded_provider.id,
+            "request_id": str(uuid4()),
+            "update_text": update_text,
+        },
+    )
+
+    assert response.status_code == 200
+    saved = response.json()
+    assert saved["processing_state"] == "completed"
+    assert saved["suggestions"] == []
+    assert "insufficient information" in saved["message"].lower()
+    after_response = client.get(provider_path)
+    assert after_response.status_code == 200
+    after = after_response.json()
+    assert after["requirements"] == before["requirements"]
+    assert after["proposed_start_date"] == before["proposed_start_date"]
