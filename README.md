@@ -417,6 +417,13 @@ parallel. Keep `TEST_DATABASE_URL` unset for these commands so each group owns i
 database. CI timings include repeated setup; use the per-shard duration reports
 to assess the elapsed-time improvement.
 
+For the separate, explicitly invoked extraction-quality evaluation, see
+[`evals/README.md`](evals/README.md). It freezes 15 synthetic cases and compares
+one prompt change with deterministic and LLM-judge checks, retained private
+artifacts, Logfire traces and separate human scoring. Evaluation calls never run
+through pytest or CI and never use the Neon application database. Actual results
+and remaining review are documented in [`docs/EVALUATIONS.md`](docs/EVALUATIONS.md).
+
 ## Licensing knowledge sources
 
 The source foundation adds ten application tables. Disposable PostgreSQL 18 needs pgvector 0.8.7. Install the pinned release with `PG_CONFIG=/opt/homebrew/opt/postgresql@18/bin/pg_config bash scripts/install-pgvector.sh` on Apple Silicon. On other systems point `PG_CONFIG` to the PostgreSQL 18 executable. The installer verifies the source archive checksum before building. CI runs its service on the matching pgvector image.

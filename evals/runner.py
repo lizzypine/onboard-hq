@@ -15,7 +15,7 @@ from pydantic_evals import Case, Dataset
 
 from app.agent import INSTRUCTIONS, ExtractionResult
 from app.telemetry_scrubbing import CredentialRedactor
-from evals.artifacts import ArtifactStore, checksum
+from evals.artifacts import ArtifactStore, checksum, file_checksum
 from evals.budget import CallBudget, CallBudgetExceeded
 from evals.dataset import load_dataset
 from evals.evaluators import DeterministicEvaluator, JudgeEvaluator
@@ -73,6 +73,7 @@ def frozen_manifest(
         "blocked_ids": snapshot.blocked_ids,
         "repetitions": 1,
         "changed_factor": "extraction_instructions",
+        "prompt_delta": PROMPT_DELTA,
         "prompts": prompts,
         "prompt_sha256": {name: checksum(text) for name, text in prompts.items()},
         "judge_rubric": JUDGE_RUBRIC,
@@ -243,6 +244,10 @@ async def run_comparison(
             "reserved_calls": budget.used,
             "telemetry_flush_succeeded": active.flush(),
             "trace_ingestion_verified": False,
+            "artifact_sha256": {
+                str(path.relative_to(store.path)): file_checksum(path)
+                for path in sorted(store.path.rglob("*.json"))
+            },
         },
     )
     return store.path

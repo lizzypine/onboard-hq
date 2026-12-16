@@ -9,13 +9,14 @@ from typing import Any, Literal
 from httpx import HTTPError
 from openai import OpenAIError
 from pydantic import Field
-from pydantic_ai import Agent, AgentRunResult
+from pydantic_ai import Agent, AgentRunResult, capture_run_messages
 from pydantic_ai.exceptions import (
     AgentRunError,
     ModelHTTPError,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
+from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelResponse
 from pydantic_ai.usage import UsageLimits
 from pydantic_core import to_jsonable_python
 
@@ -68,6 +69,20 @@ def result_metadata(result: AgentRunResult[Any]) -> dict[str, Any]:
     }
 
 
+def captured_metadata(messages: list[ModelMessage]) -> dict[str, Any]:
+    responses = [message for message in messages if isinstance(message, ModelResponse)]
+    return {
+        "messages": ModelMessagesTypeAdapter.dump_python(messages, mode="json"),
+        "usage": {
+            **to_jsonable_python(asdict(responses[-1].usage)),
+            "requests": len(responses),
+        }
+        if responses
+        else {},
+        "response_model": responses[-1].model_name if responses else None,
+    }
+
+
 async def generate_case(
     case: ExtractionCase,
     agent: Agent[None, ExtractionResult],
@@ -76,17 +91,19 @@ async def generate_case(
 ) -> GenerationResult:
     started = monotonic()
     metadata: dict[str, Any] = {}
+    captured: list[ModelMessage] = []
     try:
         budget.reserve("generation", case_id=case.id, variant=variant)
-        async with asyncio.timeout(60):
-            result = await agent.run(
-                case.request.model_dump_json(),
-                retries=0,
-                usage_limits=UsageLimits(request_limit=1),
-                timeout=60,
-            )
-            metadata = result_metadata(result)
-            normalized = normalize_update(case.request, result.output)
+        with capture_run_messages() as captured:
+            async with asyncio.timeout(60):
+                result = await agent.run(
+                    case.request.model_dump_json(),
+                    retries=0,
+                    usage_limits=UsageLimits(request_limit=1),
+                    timeout=60,
+                )
+                metadata = result_metadata(result)
+                normalized = normalize_update(case.request, result.output)
         return GenerationResult(
             status="completed",
             raw=result.output,
@@ -97,9 +114,12 @@ async def generate_case(
             response_model=metadata["response_model"],
         )
     except EXECUTION_ERRORS as error:
+        metadata = captured_metadata(captured)
         return GenerationResult(
             status="execution_failed",
             error_category=error_category(error),
             usage=metadata.get("usage", {}),
+            messages=metadata["messages"],
+            response_model=metadata["response_model"],
             duration_seconds=monotonic() - started,
         )

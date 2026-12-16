@@ -142,6 +142,40 @@ def test_invalid_judge_output_is_execution_failure_without_retries(tmp_path):
     assert record["generation"]["status"] == "completed"
     assert record["status"] == "execution_failed"
     assert record["judge"]["error_category"] == "invalid_model_output"
+    assert '"value": 99' in json.dumps(record["judge"]["messages"])
+
+
+def test_invalid_extraction_retains_the_actual_model_response():
+    from pydantic_ai import Agent
+
+    from app.agent import ExtractionResult
+    from evals.budget import CallBudget
+    from evals.dataset import load_cases
+    from evals.execution import generate_case
+
+    case = load_cases(ROOT / "evals/extraction.json")[0]
+    invalid = {
+        "suggestions": [
+            {
+                "requirement": "Hawaii dental license",
+                "proposed_status": "",
+                "supporting_text": "Invalid fixture",
+            }
+        ]
+    }
+    result = asyncio.run(
+        generate_case(
+            case,
+            Agent(
+                TestModel(custom_output_args=invalid),
+                output_type=ExtractionResult,
+                retries=0,
+            ),
+            CallBudget(),
+        )
+    )
+    assert result.status == "execution_failed"
+    assert "Invalid fixture" in json.dumps(result.messages)
 
 
 def test_call_intent_survives_aborted_generation(tmp_path):

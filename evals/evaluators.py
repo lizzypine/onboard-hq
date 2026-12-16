@@ -4,7 +4,8 @@ import asyncio
 from time import monotonic
 from typing import Any
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, capture_run_messages
+from pydantic_ai.messages import ModelMessage
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.artifacts import ArtifactStore
@@ -13,6 +14,7 @@ from evals.checks import CheckResult, check_extraction
 from evals.execution import (
     EXECUTION_ERRORS,
     GenerationResult,
+    captured_metadata,
     error_category,
     result_metadata,
 )
@@ -87,13 +89,15 @@ class JudgeEvaluator(Evaluator[ExtractionCase, GenerationResult]):
         self, case: ExtractionCase, generated: GenerationResult
     ) -> dict[str, Any]:
         started = monotonic()
+        captured: list[ModelMessage] = []
         try:
             self.budget.reserve("judge", case_id=case.id, variant=self.variant)
             assert generated.raw is not None and generated.normalized is not None
-            async with asyncio.timeout(60):
-                result = await judge_case(
-                    case, generated.raw, generated.normalized, self.agent
-                )
+            with capture_run_messages() as captured:
+                async with asyncio.timeout(60):
+                    result = await judge_case(
+                        case, generated.raw, generated.normalized, self.agent
+                    )
             return {
                 "status": "completed",
                 "judgment": result.output.model_dump(mode="json"),
@@ -104,5 +108,6 @@ class JudgeEvaluator(Evaluator[ExtractionCase, GenerationResult]):
             return {
                 "status": "execution_failed",
                 "error_category": error_category(error),
+                **captured_metadata(captured),
                 "duration_seconds": monotonic() - started,
             }

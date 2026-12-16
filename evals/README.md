@@ -1,9 +1,11 @@
 # Answer-quality evaluation set
 
-This is a **draft, unrun evaluation set**, separate from pytest. It measures the
-meaning and evidence of real model responses when a future live run is explicitly
-authorized. It does not contain a live runner, automatic judge or model results.
-No case has passed just because this package or the automated tests validate.
+The datasets retain their **draft review status**, separate from pytest. The
+approved extraction slice now has a bounded Pydantic Evals runner, deterministic
+checks, structured LLM judge and offline human-comparison tools. Licensing and
+onboarding remain draft sets without live adapters. Actual run results and their
+limits are recorded in `docs/EVALUATIONS.md`; engineering tests are not quality
+results. The blank CSV template remains unchanged and is not a live-run report.
 
 ## Contents and coverage
 
@@ -67,7 +69,9 @@ add reviewed supporting context in a new dataset version before scoring it.
 The JSON contexts are evaluation setup specifications, not ready-to-POST saved
 provider objects. A future adapter must use production contracts, configure an
 isolated synthetic database where needed, and capture the exact request-local
-evidence/source revisions. No such adapter is implemented here. Source excerpts
+evidence/source revisions. The extraction runner instead calls the actual extraction
+and shared pure normalization directly, without a database or persistence endpoint.
+Licensing/onboarding adapters are not implemented. Source excerpts
 must remain distinct with their original section/page locators; do not merge them
 into an uncited prompt. If retrieval fails to supply required evidence, report
 that end-to-end failure rather than silently injecting the missing answer text.
@@ -114,19 +118,77 @@ against that case's rubric. Leave scores blank for `not_run`, `blocked` and
 
 ## Run record and results
 
-This commit authorizes creation of the set only. Obtain separate authorization
-for live generation, embedding calls and their costs before running it. Do not
-change pytest's request guards or place this outside network blocklists to run
-it as an ordinary test. Do not use the Neon/application database: extraction API
-requests persist original updates and suggestions even before Manager approval.
-Use a separately configured isolated local evaluation database with synthetic
-records only. Never apply a production migration or seed for evaluation.
+The approved design is `docs/superpowers/specs/2026-12-15-extraction-evaluations-design.md`.
+This comparison uses the 15 unblocked extraction cases, one repetition each in a
+baseline and a prompt-only variant, with at most 60 generation/judge calls total.
+Future experiments and other dataset families need their own explicit scope/call
+approval. Do not change pytest's request guards or invoke live evaluations in CI.
+Extraction API requests persist updates even before approval, so the runner avoids
+that endpoint entirely. It uses no database. Never apply a production migration
+or seed for evaluation.
 
-Create a local run directory outside the tracked repository, such as
-`/private/tmp/onboard-evals/<run-id>/`. Copy the CSV template there; keep raw
-responses and the run manifest there as well. Never put credentials or original
-internal names, emails or addresses in the manifest, prompts or results. Exporting
-responses to Logfire or another service is not part of this set.
+Retain private runs in the primary checkout's ignored `.superpowers/evaluations/`,
+independently of disposable worktrees. Run directories use mode 0700 and files
+0600; existing runs/files cannot be overwritten. Never put credentials or original
+internal names, emails or addresses in prompts or results. The approved extraction
+operations export synthetic generation/judge traces through the fixed US Logfire
+destination and effective-credential redactor. This is a narrow exception to the
+earlier dataset-only no-export boundary; no production telemetry/settings change.
+Verify ingestion separately: a successful flush alone is insufficient.
+
+## Explicit extraction commands
+
+Run from the updated primary checkout. For a feature worktree, pass absolute
+paths to the primary checkout's `.env`, private credentials and output directory;
+do not copy secrets into the worktree. Offline commands omit `--env-file` and
+never initialize models/exporters:
+
+```sh
+uv run python -m evals validate
+uv run --env-file .env python -m evals trace-preflight --credentials .logfire/logfire_credentials.json --experiment extraction-compare-001
+```
+
+Confirm that preflight trace was ingested before the authorized live command:
+
+```sh
+uv run --env-file .env python -m evals run --credentials .logfire/logfire_credentials.json --output "$PWD/.superpowers/evaluations/extraction-compare-001"
+```
+
+Both prompts, the dataset, rubric, dependency/app identities and common settings
+are frozen before the first call. Both roles use the configured model/gateway,
+2048 output tokens, a 60-second stage deadline, no SDK/output retries, and one
+request per stage. The shared budget is never replenished. Each attempted call
+gets a durable receipt before sending; partial attempts are never replayed.
+Case errors are retained as execution failures. A completed run records artifact
+checksums. Normalized dates use the same pure code as the application.
+
+```sh
+uv run python -m evals report .superpowers/evaluations/extraction-compare-001 --output .superpowers/evaluations/extraction-compare-001/report
+uv run python -m evals review-sheet .superpowers/evaluations/extraction-compare-001
+```
+
+The report separates deterministic, judge and combined results, execution
+failures and unrun cases, and creates a standalone SVG chart. Known status aliases
+are listed in `evals/checks.py`; unfamiliar wording fails the bounded check and is
+flagged for review. These checks are not a complete semantic oracle.
+
+The human sheet has randomly ordered response IDs and omits model verdicts and
+variant labels. Score `human-review/scores.csv` using `human-review/review.md`
+before opening `mapping.json`. Enter 0/1/2 for each dimension, true/false for hard
+failure, and a reason for any below-2 score or hard failure. Leave unfinished
+rows blank. Steve's reported input review is not an output judgment.
+
+```sh
+uv run python -m evals compare-human .superpowers/evaluations/extraction-compare-001 --labels .superpowers/evaluations/extraction-compare-001/human-review/scores.csv --reviewer "Actual reviewer name"
+```
+
+Imports retain actual supplied labels and compare only available paired judge
+decisions; missing labels stay pending and missing judge results remain unpaired.
+Create a new report destination after a human import. Never infer human scores
+from expected results, the implementation agent, or the model judge. If no judge
+error is observed, report none observed rather than inventing an example.
+
+## Manifest and outcome interpretation
 
 Record the following before starting:
 

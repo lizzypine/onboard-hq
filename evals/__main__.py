@@ -44,6 +44,15 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--dataset", type=Path, default=ROOT / "evals/extraction.json")
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--credentials", type=Path, required=True)
+    report = sub.add_parser("report")
+    report.add_argument("experiment", type=Path)
+    report.add_argument("--output", type=Path, required=True)
+    review = sub.add_parser("review-sheet")
+    review.add_argument("experiment", type=Path)
+    human = sub.add_parser("compare-human")
+    human.add_argument("experiment", type=Path)
+    human.add_argument("--labels", type=Path, required=True)
+    human.add_argument("--reviewer", required=True)
     return result
 
 
@@ -62,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
             return 0
+        if args.operation in {"report", "review-sheet", "compare-human"}:
+            return run_offline(args)
         if args.operation == "trace-preflight":
             telemetry, _ = configure_evaluation_telemetry(args.credentials)
             with telemetry.span(
@@ -104,6 +115,20 @@ def main(argv: list[str] | None = None) -> int:
             "Evaluation operation failed. Check configuration, committed sources, and retained artifacts; no automatic retry."
         )
         return 1
+
+
+def run_offline(args) -> int:
+    from evals.human_review import prepare_human_review, save_human_comparison
+    from evals.report import write_report
+
+    if args.operation == "report":
+        path = write_report(args.experiment, args.output)
+    elif args.operation == "review-sheet":
+        path = prepare_human_review(args.experiment)
+    else:
+        path = save_human_comparison(args.experiment, args.labels, args.reviewer)
+    print(f"Offline evaluation artifact: {path}")
+    return 0
 
 
 if __name__ == "__main__":
