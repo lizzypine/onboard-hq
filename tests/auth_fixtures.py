@@ -71,7 +71,7 @@ def authenticated_client(monkeypatch, url):
         yield client
 
 
-def run_private_cli(url, operation, username, password):
+def run_private_cli(url, operation, username, password, *, expected_returncode=0):
     """Drive real hidden terminal prompts with synthetic test credentials only."""
     require_disposable_database(url, APPLICATION_DATABASE_URL)
     master, slave = pty.openpty()
@@ -80,7 +80,8 @@ def run_private_cli(url, operation, username, password):
         env={"PATH": os.environ["PATH"], "PYTHONPATH": str(ROOT), "DATABASE_URL": url})
     os.close(slave)
     transcript = b""
-    prompts = [(b"Personal username:", username), (b"Password:", password), (b"Confirm password:", password)]
+    prompts = [(b"Personal username:", username)] if username is not None else []
+    prompts += [(b"Password:", password), (b"Confirm password:", password)]
     cursor = 0
     deadline = time.monotonic() + 15
     try:
@@ -98,7 +99,7 @@ def run_private_cli(url, operation, username, password):
                     cursor += 1
             elif process.poll() is not None:
                 break
-        assert process.wait(timeout=3) == 0, transcript.decode(errors="replace")
+        assert process.wait(timeout=3) == expected_returncode, transcript.decode(errors="replace")
         assert password.encode() not in transcript
         return transcript.decode(errors="replace")
     finally:

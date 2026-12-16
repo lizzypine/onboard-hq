@@ -70,5 +70,9 @@ def test_existing_database_backup_restore_owner_and_demo_cutover(tmp_path):
         assert stored_rows(restored, historical=original) == original
         status = dbmate(restored, "status")
         assert status.returncode == 0 and "Pending: 0" in status.stdout
+        # Removing the account-slot extension preserves the primary account.
+        assert dbmate(restored, "down").returncode == 0
+        assert stored_rows(restored, historical=original) == original
+        # The older public-demo-protection rollback remains guarded.
         assert dbmate(restored, "down").returncode != 0
         assert stored_rows(restored, historical=original) == original

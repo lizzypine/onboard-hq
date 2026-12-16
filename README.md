@@ -43,18 +43,33 @@ uv run pytest
 
 ## Demo and personal login
 
-Use `/login` for both the shared `demo` account and the one personal account.
+Use `/login` for the temporary `demo` account, the primary personal account
+(such as `lizzypine`), and the separately provisioned `demo-persistent-storage`
+administrator.
 The sunrise/plumeria sign-in page includes a password visibility toggle and
-a plumeria tab icon. Personal and demo accounts use the same username/password
+a plumeria tab icon. All three accounts use the same username/password
 form. The dashboard keeps the demo warning
 above its header, with account identity and **Log out** at the top right.
 Keep the existing `DEMO_PASSWORD`; passwords are compared exactly, including
 significant surrounding whitespace. Each independent demo browser gets its own
 fresh Dr. Kekoa Ejemplo checklist. Tabs in the same browser share the session.
-The demo banner explains that logout removes changes. Demo logout deletes that
-workspace, including additions, history, comments and custom choices. Abandoned
-demo sessions expire after eight hours; bounded cleanup runs at startup and every
-five minutes. Expired sessions cannot access data while awaiting deletion.
+
+**Demo work is temporary.** Changes are saved in PostgreSQL and survive page
+reloads and application restarts while the eight-hour demo session remains valid.
+Logging out deletes the demo workspace, including added providers, checklist
+changes, updates, review history, comments and custom choices. Session expiry
+ends access and schedules the workspace for deletion; bounded cleanup runs at
+startup and every five minutes. Signing in again starts a fresh sample workspace
+and does not recover the previous demo work. The dashboard banner explains this
+temporary lifetime.
+
+**Permanent work is shared and retained.** When provisioned,
+`demo-persistent-storage` uses the same saved providers, checklists, updates,
+review history, comments and status choices as the primary personal account.
+Changes made by either account are visible to both. Page reloads, application
+restarts, logout and session expiry do not delete those saved records. The two
+accounts have separate passwords and sessions; this permanent administrator is
+not a temporary demo session.
 
 Set `APP_ORIGIN` to the exact public HTTPS origin and `APP_ENV=production`
 (the Docker default). Cookies are Secure, HttpOnly and SameSite=Lax, with a fixed
@@ -76,18 +91,36 @@ create your personal account in a trusted interactive terminal:
 uv run --env-file .env python -m app.accounts create-owner
 ```
 
-Enter a username distinct from `demo` and a password of 15–128 characters twice;
+Enter a username distinct from `demo` and `demo-persistent-storage` and a password
+of 15–128 characters twice;
 password input is hidden. This command has no password argument and refuses
 noninteractive or echoed input. The permanent account owns existing application
 data. Its saves survive logout, expiry and password recovery, and multiple
-browser sessions can share it. There is no registration page. To recover access:
+browser sessions can share it. There is no registration page.
+
+After the separately reviewed shared-administrator migration and compatible
+application rollout, privately provision the fixed second account:
+
+```sh
+uv run --env-file .env python -m app.accounts create-persistent-admin
+```
+
+The primary account must already exist. This operation creates only
+`demo-persistent-storage`, prompts twice for its own password with hidden input,
+and rejects duplicate creation without replacing credentials or saved data.
+It does not create or seed another workspace. The schema permits one primary
+account and this one named administrator; arbitrary additional accounts are not
+supported. See the [rollout procedure](docs/database-cutover.md#shared-persistent-administrator-cutover).
+
+To recover either permanent account, enter its username when prompted:
 
 ```sh
 uv run --env-file .env python -m app.accounts reset-password
 ```
 
-Enter the same username and a new password. Reset revokes all personal sessions
-without deleting records. To run one bounded cleanup batch explicitly:
+Enter the intended account's username and a new password. Reset revokes only that
+account's sessions, including its in-flight AI work, without deleting shared
+records or signing out the other account. To run one bounded cleanup batch explicitly:
 
 ```sh
 uv run --env-file .env python -m app.session_cleanup
@@ -114,8 +147,8 @@ most 100 demo workspaces under a 60-second deadline. Permanent data and shared
 licensing sources are preserved. Personal-account use does not consume demo AI or
 storage allowances.
 
-Both accounts retain the simulated Manager/Non-manager switch. Only the personal
-account in Manager mode can administer shared licensing sources; demo users can
+All three accounts retain the simulated Manager/Non-manager switch. Both permanent
+accounts in Manager mode can administer shared licensing sources; demo users can
 read published licensing evidence. All onboarding data remains synthetic.
 
 For local development only, explicitly set `DEMO_AUTH_DISABLED=true` with
@@ -618,7 +651,7 @@ and application restarts. A stale or already-reviewed suggestion cannot overwrit
 newer progress; refresh or reanalyze before approving. A failed or interrupted
 analysis remains visible and creates no reviewable partial suggestions. Retrying the
 same request ID does not repeat analysis; editing/submitting a new proposal creates
-a new request. Additional permanent accounts, post-creation requirement additions/removals, and
+a new request. Permanent accounts beyond this named pair, post-creation requirement additions/removals, and
 semantic routing remain outside scope. Provider-type templates are separate from individual checklists;
 template edits do not silently change established checklists.
 
