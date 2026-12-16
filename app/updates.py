@@ -51,6 +51,13 @@ async def process_update(
 ) -> AnalyzeUpdateResponse:
     """Return inspectable suggestions without mutating provider context."""
     extracted = await extract_update(request, agent)
+    return normalize_update(request, extracted)
+
+
+def normalize_update(
+    request: AnalyzeUpdateRequest, extracted: ExtractionResult
+) -> AnalyzeUpdateResponse:
+    """Validate one captured extraction without I/O or another model request."""
     require_demo_extraction(extracted)
     warnings = list(extracted.ambiguities)
     suggestions: list[SuggestedChange] = []

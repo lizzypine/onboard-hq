@@ -1,7 +1,7 @@
 """One fixed Logfire OTLP destination, after SDK scrubbing and final key redaction."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from contextvars import ContextVar
 
@@ -33,9 +33,15 @@ class _ExportLogFilter(logging.Filter):
 class RedactingExporter(SpanExporter):
     """The final wire boundary must also sanitize JSON keys and SDK scrub notes."""
 
-    def __init__(self, exporter: SpanExporter, redactor: CredentialRedactor) -> None:
+    def __init__(
+        self,
+        exporter: SpanExporter,
+        redactor: CredentialRedactor,
+        observer: Callable[[SpanExportResult], None] | None = None,
+    ) -> None:
         self.exporter = exporter
         self.redactor = redactor
+        self.observer = observer
         logger = logging.getLogger(
             "opentelemetry.exporter.otlp.proto.http.trace_exporter"
         )
@@ -79,10 +85,14 @@ class RedactingExporter(SpanExporter):
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         token = _exporting.set(True)
+        result = SpanExportResult.FAILURE
         try:
             with suppress(Exception):
-                return self.exporter.export([self._span(span) for span in spans])
-            return SpanExportResult.FAILURE
+                result = self.exporter.export([self._span(span) for span in spans])
+            if self.observer is not None:
+                with suppress(Exception):
+                    self.observer(result)
+            return result
         finally:
             _exporting.reset(token)
 
@@ -97,13 +107,16 @@ class RedactingExporter(SpanExporter):
 
 
 def make_export_processor(
-    token: str, redactor: CredentialRedactor
+    token: str,
+    redactor: CredentialRedactor,
+    *,
+    observer: Callable[[SpanExportResult], None] | None = None,
 ) -> BatchSpanProcessor:
     exporter = OTLPSpanExporter(
         endpoint=ENDPOINT, headers={"Authorization": token}, timeout=1
     )
     return BatchSpanProcessor(
-        RedactingExporter(exporter, redactor),
+        RedactingExporter(exporter, redactor, observer),
         max_queue_size=128,
         max_export_batch_size=16,
         schedule_delay_millis=500,
