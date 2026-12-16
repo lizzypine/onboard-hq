@@ -6,9 +6,41 @@ The prompt-only variant passed **13/15 cases (86.7%)**, compared with **11/15 (7
 
 This comparison evaluates the 15 existing unblocked extraction cases. The two-provider case stays blocked. Licensing, retrieval, unified Ask AI, persistence and manager-review behavior are outside this benchmark. All providers and updates are synthetic.
 
-Expected results were checked against the proposal examples and acceptance scenarios, exact original supporting text, assigned requirement scope, production Pydantic contracts and the approved incomplete-date policy. Day-only dates anchor to proposed start; next Tuesday and yesterday remain unresolved with warnings. Existing dataset review status remains draft.
+Expected results were checked against the proposal examples and acceptance scenarios, exact original supporting text, assigned requirement scope, production Pydantic contracts and the approved incomplete-date policy. Day-only dates anchor to proposed start; next Tuesday and yesterday remain unresolved with warnings. The stored dataset review labels remain draft: this write-up documents the checks without changing the frozen inputs or expectations.
 
-The user reports that Steve reviewed the synthetic examples and requested a quick way to ask where a person is with onboarding. This is recorded as workflow feedback; his role/date, message-level realism confirmation and specific wording changes have not been supplied. The input review sheet collects that missing detail. His input review is separate from output scoring.
+### Synthetic-input realism checks
+
+All 15 selected inputs were inspected against the proposal's sample messages,
+acceptance scenarios, and provider-onboarding workflow. This documentation review
+checked whether each message was a plausible administrative update with enough
+selected-provider context to apply its reference, or deliberately lacked enough
+information to propose a change. It did not use the model's pass rate as evidence
+that the wording was realistic.
+
+| Check | Evidence in the retained inputs |
+| --- | --- |
+| Brief staff-message form | All 15 messages contain 3–29 words. They include short fragments such as “Hawaii dental license received,” abbreviations such as “Oct.” and “NED,” and a longer update combining several requirements. |
+| Relevant administrative vocabulary | Receipt, scheduling, submission, pending approval, waiting, and missing information refer to the selected fictional Dentist's assigned checklist. Every expected suggestion was checked against that checklist. |
+| More than clean success messages | The set includes an unknown date, “next Tuesday,” “yesterday,” a correction to “the 29th,” and credentialing returned for missing information. These exercise incomplete and changing reports. |
+| Meaningful qualifications | Submission remains distinct from approval, a return for missing information remains unfinished, and receipt of screening results does not imply clinical clearance. These distinctions were checked in the expected results. |
+| Unactionable reassurance | Both “Everything looks good” cases deliberately lack a specific requirement status. Their references require no suggestions, including when the message mentions a possible start date. |
+| Explicit limits on context | The bare “license received” case has only one assigned license, so it cannot establish broader license disambiguation. The two-provider case remains blocked; the selected set does not establish multi-provider or other provider-type coverage. |
+
+The project owner reports that Steve reviewed the examples for realism. The
+specific feedback supplied was a request to ask “Where is this person at with
+onboarding?” for a quick status update. That supports the workflow need for
+Ask AI; no message-by-message wording changes, review date, or comparison with a
+real staff-message corpus were supplied. Steve's reported input review and the
+plausibility checks above are separate from Elizabeth Pine's scoring of model
+outputs.
+
+The examples remain synthetic, proposal-derived Dentist updates. These checks
+support their plausibility for this prototype; they do not establish how often
+these patterns occur in practice or that the set represents all staff wording.
+All originally selected cases, including failures, were retained. No dataset,
+reference, prompt, model setting, or captured result was changed for this review.
+
+### Expected results
 
 | Case                             | Expected result                                                                                                                                          |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -173,11 +205,11 @@ One submitted note, for blind ID `0df529c791cb4a9cb4cf50938eb7378c`, mentions an
 - Accurate quotes do not guarantee correct status mapping. Offer-letter signature and screening completion need their own checks.
 - Judge pass/fail agreement can hide incorrect rationales and dimension scores. Keep warnings visible to the judge, inspect its reasons, and retain human comparisons at both levels.
 - Keep the approved date policy explicit: complete missing components from proposed start with confirmation, and leave unsupported weekday/yesterday wording unresolved.
-- Steve's workflow feedback motivates quick onboarding-status answers, but this extraction benchmark does not evaluate that feature or validate every synthetic message as typical staff wording. Obtain specific message-level feedback before claiming that broader realism validation.
+- Steve's workflow feedback motivates quick onboarding-status answers, but this extraction benchmark does not evaluate that feature. The reported realism review and documented plausibility checks are not evidence of representative staff-message coverage; broader claims would require more detailed clinic feedback and a larger reviewed set.
 
 ## Limitations and reproducibility
 
-This is one repetition per case, uses proposal-derived examples and uses the same model for generation and judging. Baseline ran before variant, sampling defaults are unknown, and caches differed. Results cannot establish broad staff-message realism, causal improvement, workflow time savings, Ask AI citation quality or production quality. No live checklist was changed, no Neon migration was run, and the original proposal remains unchanged.
+This is one repetition per case, uses proposal-derived examples and uses the same model for generation and judging. Baseline ran before variant, sampling defaults are unknown, and caches differed. Results cannot establish broad staff-message realism, causal improvement, workflow time savings, Ask AI citation quality or production quality. No live checklist was changed and no Neon migration was run. The comparison used the proposal's original acceptance scenarios and incomplete-date policy; the final-submission application summary and test links do not change those rules or the frozen experiment.
 
 The retained private experiment directory in the primary checkout is `.superpowers/evaluations/extraction-20261215/`. It contains the dataset, complete prompts/settings/rubric, call reservations, raw/normalized outputs, message captures, usage, checks, judge reasons, trace identities, completion hashes, blind mapping, submitted label copy and comparison records. These are not committed or publicly shared. Keep this directory with the project evidence; worktree or scratch cleanup must not delete it. The committed chart and this report summarize it without publishing full response captures.
 
