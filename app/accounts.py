@@ -18,6 +18,7 @@ from app.database import (
 from app.passwords import hash_owner_password
 from app.repository.auth_accounts import OwnerAccountRepository
 from app.rules.auth import (
+    PERSISTENT_ADMIN_USERNAME,
     PasswordBusy,
     normalize_owner_username,
     validate_owner_password,
@@ -38,12 +39,14 @@ def hidden_password(prompt: str) -> str:
         raise ValueError("Hidden password input is unavailable. Use a private terminal.") from None
 
 
-def read_credentials() -> tuple[str, SecretStr]:
+def read_credentials(*, fixed_username: str | None = None) -> tuple[str, SecretStr]:
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise ValueError(
             "Run this command in a private terminal with hidden password input."
         )
-    username = normalize_owner_username(input("Personal username: "))
+    username = normalize_owner_username(
+        fixed_username if fixed_username is not None else input("Personal username: ")
+    )
     password = validate_owner_password(hidden_password("Password: "))
     if password != hidden_password("Confirm password: "):
         raise ValueError("The passwords did not match.")
@@ -56,18 +59,26 @@ async def provision(operation: str, username: str, password: SecretStr) -> None:
         repo = OwnerAccountRepository(pool)
         if operation == "create-owner":
             await repo.create(username, encoded)
+        elif operation == "create-persistent-admin":
+            await repo.create_persistent_admin(encoded)
         else:
             await repo.reset_password(username, encoded)
 
 
 def main() -> int:
     parser = PrivateArgumentParser(
-        description="Privately create or recover the one personal account."
+        description="Privately provision or recover the two permanent accounts."
     )
-    parser.add_argument("operation", choices=("create-owner", "reset-password"))
+    parser.add_argument(
+        "operation", choices=("create-owner", "create-persistent-admin", "reset-password")
+    )
     args = parser.parse_args()
     try:
-        username, password = read_credentials()
+        username, password = read_credentials(
+            fixed_username=PERSISTENT_ADMIN_USERNAME
+            if args.operation == "create-persistent-admin"
+            else None
+        )
         asyncio.run(provision(args.operation, username, password))
     except (
         ValueError,
@@ -80,11 +91,12 @@ def main() -> int:
     except (EOFError, KeyboardInterrupt):
         print("Account operation cancelled.", file=sys.stderr)
         return 1
-    print(
-        "Personal account created."
-        if args.operation == "create-owner"
-        else "Password reset; personal sessions signed out. Saved data retained."
-    )
+    messages = {
+        "create-owner": "Personal account created.",
+        "create-persistent-admin": "Persistent administrator created.",
+        "reset-password": "Password reset; personal sessions signed out. Saved data retained.",
+    }
+    print(messages[args.operation])
     return 0
 
 

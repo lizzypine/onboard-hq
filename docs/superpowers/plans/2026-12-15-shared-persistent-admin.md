@@ -102,17 +102,17 @@
 - Existing `create-owner` and `reset-password` retain their current username prompts and behavior.
 - Test-only `run_private_cli(url, operation, username, password)` accepts `username=None` for the fixed-name operation and drives only the two hidden prompts in that case.
 
-- [ ] **Step 1: Add CLI regressions.**
+- [x] **Step 1: Add CLI regressions.**
   - `test_fixed_admin_cli_creates_only_named_account_in_hidden_terminal`: provision the primary, use the real PTY helper with `username=None`, verify the new hash matches its synthetic password and both accounts share the same workspace.
   - `test_fixed_admin_cli_requires_primary_and_rejects_duplicate`: failure leaves all credentials and saved data unchanged; do not add a default password.
   - Parameterize existing non-TTY and password-argument tests over the new operation; assert supplied secrets never appear in output.
   - Reset `demo-persistent-storage` through the existing username-based command and verify only its credential version changes.
-- [ ] **Step 2: Run the new CLI cases and verify failure for the unsupported operation.**
+- [x] **Step 2: Run the new CLI cases and verify failure for the unsupported operation.**
   Run: `uv run pytest tests/test_owner_cli.py -q`.
-- [ ] **Step 3: Add the parser choice, fixed-name hidden input and repository dispatch.** Preserve bounded hashing outside database leases, generic allowlisted errors, interruption handling and existing hidden-input safeguards. Print only nonsecret success/failure text.
-- [ ] **Step 4: Run all CLI/provisioning tests and verify password values remain absent from transcripts.**
+- [x] **Step 3: Add the parser choice, fixed-name hidden input and repository dispatch.** Preserve bounded hashing outside database leases, generic allowlisted errors, interruption handling and existing hidden-input safeguards. Print only nonsecret success/failure text.
+- [x] **Step 4: Run all CLI/provisioning tests and verify password values remain absent from transcripts.**
   Run: `uv run pytest tests/test_owner_cli.py tests/test_persistent_admin_accounts.py -q`.
-- [ ] **Step 5: Run required checks, then commit the CLI and tests.**
+- [x] **Step 5: Run required checks, then commit the CLI and tests.**
 
 ### Task 4: Shared-account HTTP/browser verification and implemented documentation
 
