@@ -91,6 +91,18 @@ Configuration screenshots supplied on **2026-12-16** show these limits and secre
 
 ![Cloud Run Secret Manager references showing DATABASE_URL and LLM_API_TOKEN exposed as environment variables using version latest, with no secret values visible](docs/production-settings/cloudrun-secret-manager.png)
 
+The application's dedicated Neon PostgreSQL runtime role is **`onboard_hq_app`**.
+Its permissions are defined by the [runtime grant SQL](db/operations/grant_app_role.sql),
+covering the required tables, columns, and sequences without administrator
+privileges. Owner credentials are reserved for migrations and administrative
+commands. The production binding is `DATABASE_URL` → Secret Manager secret
+`DATABASE_URL_APP`, containing the app role's pooled connection string.
+
+The Secret Manager screenshot above captures the earlier configuration, before
+the dedicated-role switch. See [the database-role runbook](docs/postgres-role.md)
+for setup and verification; applying grants and confirming the deployed login
+are separate checks.
+
 The checked-in GitHub Actions workflow runs tests; a passing check alone does not establish automatic deployment. Credentials and connection strings are excluded from this documentand its screenshots.
 
 References: [Cloud Run maximum instances](https://docs.cloud.google.com/run/docs/configuring/max-instances),
@@ -105,8 +117,8 @@ in a local, ignored `.env` file:
 - `LLM_API_TOKEN`: the gateway token.
 - `LLM_API_GATEWAY`: the OpenAI-compatible API base URL, including its API path.
 - `LLM_MODEL`: a model identifier supported by your gateway.
-- `DATABASE_URL`: the pooled Neon PostgreSQL connection used by the app.
-- `DATABASE_URL_UNPOOLED`: the direct connection for dbmate migrations.
+- `DATABASE_URL`: the pooled Neon PostgreSQL connection for `onboard_hq_app`, used by the app.
+- `DATABASE_URL_UNPOOLED`: the direct owner connection for dbmate migrations; keep it separate from the running app's credential.
 
 For `LLM_MODEL=gpt-6-luna`, the app explicitly disables reasoning on Chat
 Completions requests because this model rejects function tools with reasoning
@@ -387,8 +399,12 @@ Copy `.env.example` to `.env` and fill in local settings. The example leaves
 credentials blank and sets the non-secret default `DBMATE_NO_DUMP_SCHEMA=true`.
 Install PostgreSQL 18 tools (on macOS: `brew install postgresql@18`), then run
 `bash scripts/install-dbmate.sh` to install checksum-verified dbmate 2.38.1 in
-the ignored `.superpowers/bin` directory. Set `DATABASE_URL` to Neon's pooled
-connection and `DATABASE_URL_UNPOOLED` to its direct connection in `.env`.
+the ignored `.superpowers/bin` directory. Set `DATABASE_URL` to the pooled
+`onboard_hq_app` connection and `DATABASE_URL_UNPOOLED` to the direct owner
+connection in `.env`. Seed, account-provisioning, source-ingestion/reindex, and
+other administrative commands also read `DATABASE_URL`; run them with a
+separately selected owner environment as described in
+[the database-role runbook](docs/postgres-role.md).
 For an existing UUID-era database, follow the [cutover runbook](docs/database-cutover.md)
 before migrating. The final backup must follow the write freeze. Run schema
 migrations explicitly, with PostgreSQL 18's tools on PATH:
