@@ -41,6 +41,24 @@ changes. No ORM is used; this document describes the model rather than defining 
 
 ## Design choices
 
+### Dedicated runtime database login
+
+The runtime permission target is the SQL-created `onboard_hq_app` login described
+in [the role runbook](postgres-role.md). Explicit grants cover current runtime
+tables and sequence use, with column-level updates and existing row-lock needs.
+The role does not own objects, administer the database, modify shared templates,
+or access migration metadata and legacy question-owned storage. Private
+administrative commands retain a separately selected owner connection.
+
+The [grant SQL](../db/operations/grant_app_role.sql) is an explicit operator step,
+not a dbmate migration or a change to the implemented relational schema in
+`db/schema.sql`. Production grants, caller credential selection, Secret Manager
+bindings, and runtime IAM must be verified separately from repository/local-test
+availability. Future migrations review new runtime grants explicitly; existing
+grants do not automatically extend to new objects.
+
+### Relational model choices
+
 The **Provider creation walkthrough** below uses the same checklist model for
 standard rows and creation-time provider-only requirements. Schema availability
 in a deployed database must be verified with dbmate; committing or merging a

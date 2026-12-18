@@ -29,7 +29,7 @@ from tests.database import ROOT, configured_test_url, migrate_test_database
 from tests.knowledge_fixtures import SyntheticEmbeddings
 from tests.local_postgres import stop_local_database
 
-pytest_plugins = ("tests.telemetry_fixtures",)
+pytest_plugins = ("tests.telemetry_fixtures", "tests.app_role_fixtures")
 
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".superpowers/browsers"))
 
