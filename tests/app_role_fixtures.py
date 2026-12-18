@@ -1,10 +1,12 @@
 """Restricted database logins on guarded disposable PostgreSQL only."""
 
 from contextlib import contextmanager
+from secrets import token_urlsafe
 from urllib.parse import urlsplit
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from app.database import create_pool
 from app.main import app
@@ -33,9 +35,14 @@ def local_app_role(url, *, administrator=False):
 @pytest.fixture
 def app_role_url(db_url):
     with local_app_role(db_url) as admin:
+        password = token_urlsafe(32)
+        admin.execute(
+            sql.SQL("ALTER ROLE onboard_hq_app PASSWORD {}").format(sql.Literal(password))
+        )
         admin.execute(GRANTS.read_text())
         parsed = urlsplit(db_url)
-        yield parsed._replace(netloc=f"{ROLE}@{parsed.hostname}:{parsed.port}").geturl()
+        host = parsed.netloc.rsplit("@", 1)[-1]
+        yield parsed._replace(netloc=f"{ROLE}:{password}@{host}").geturl()
 
 
 @pytest.fixture
